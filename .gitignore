@@ -20,3 +20,5 @@ site.err
 last_report.txt
 mockup-v2.html
 judge_brief.txt
+__pycache__/
+.pytest_cache/
