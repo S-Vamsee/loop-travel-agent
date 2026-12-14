@@ -27,7 +27,7 @@ def deploy():
         ttl_seconds=6 * 3600, labels={"app": "travel", "role": "sites"},
         wait_for_ports=False, ready_timeout_seconds=240,
     ), ConnectOptions(target="cloud", api_key=TOKEN, wait_for_ports=False))
-    for name in ("world.py", "sites.py"):
+    for name in ("world.py", "sites.py", "loop-widget.js"):
         m.write_file(f"/workspace/travel/{name}", (HERE / name).read_text(encoding="utf-8"))
     r = m.exec(["pip", "install", "-q", "flask"])
     if r.exit_code != 0:
