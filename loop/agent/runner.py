@@ -77,7 +77,7 @@ class Agent:
             return self._stop(brief, f"a booking site could not be used: {e}")
 
         options = self._pair_up(brief, quotes)
-        ranked = qualifying(options, brief, now=self.clock())
+        ranked = self._consider(brief, options)
         outcome = Outcome(considered=len(options), quoted=len(quotes))
         if not ranked:
             outcome.blocked = self._why_nothing_qualified(brief, options)
@@ -126,6 +126,40 @@ class Agent:
             stays = [o for o in here if o.kind is Kind.STAY]
             out += [TripOption(destination, f, s) for f in flights for s in stays]
         return tuple(out)
+
+    def _consider(self, brief: Brief, options: Sequence[TripOption]) -> tuple[TripOption, ...]:
+        """Judge every trip through the gate, and write down the verdict on each one.
+
+        The run is only as reviewable as this record: an owner deciding whether to trust the
+        agent needs to see what it turned down and which rule turned it down, not just what
+        it picked.
+        """
+        now = self.clock()
+        rows, passed, row_of = [], [], {}
+        for option in options:
+            verdict = evaluate(Request(Action.REQUEST_APPROVAL, brief, now=now, option=option))
+            row = {
+                "destination": option.destination,
+                "flight": option.flight.ref, "flight_label": option.flight.label,
+                "flight_variant": option.flight.variant, "flight_total": str(option.flight.total),
+                "stay": option.stay.ref, "stay_label": option.stay.label,
+                "stay_variant": option.stay.variant, "stay_total": str(option.stay.total),
+                "total": str(option.total), "cents": option.total.cents,
+                "rating": option.stay.rating, "safety": option.stay.safety,
+                "blocked_by": [f.rule for f in verdict.blocks],
+                "why": verdict.reason,
+                "warnings": [f.reason for f in verdict.warnings],
+            }
+            rows.append(row)
+            row_of[id(option)] = row        # by identity: two fares of one flight look alike by content
+            if verdict.allowed:
+                passed.append(option)
+        passed.sort(key=lambda o: o.sort_key(brief.prefer))
+        for rank, option in enumerate(passed, start=1):
+            row_of[id(option)]["rank"] = rank
+        self.journal.record("considered", prefer=brief.prefer.value, compared=len(rows),
+                            qualified=len(passed), options=rows)
+        return tuple(passed)
 
     @staticmethod
     def _why_nothing_qualified(brief: Brief, options: Sequence[TripOption]) -> tuple[Finding, ...]:

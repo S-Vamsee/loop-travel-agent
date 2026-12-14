@@ -1,0 +1,235 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loop · what it is doing and why</title>
+<style>
+:root{--bg:#0a0b10;--p1:#12131b;--p2:#191b26;--ln:#272a3a;--t0:#f1f2f8;--t1:#a3a8c3;--t2:#777d9c;
+      --ok:#34d399;--warn:#fbbf24;--bad:#f87171;--ac:#8b7bff;--cy:#38bdf8}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--t0);font:14px/1.45 Inter,system-ui,sans-serif}
+.mono,.num{font-family:"JetBrains Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit}:focus-visible{outline:3px solid #fde047;outline-offset:2px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+header{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 20px;background:var(--p1);
+       border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:30}
+.logo{font:800 17px system-ui;letter-spacing:.14em}.logo span{color:var(--ac)}
+.chip{padding:3px 11px;border-radius:99px;font:700 11px system-ui;letter-spacing:.06em;text-transform:uppercase;border:1px solid currentColor}
+.brief{flex:1;min-width:260px;color:var(--t1);font-size:13px}
+main{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;padding:16px 20px 60px}
+@media (max-width:1050px){main{grid-template-columns:1fr}}
+.panel{background:var(--p1);border:1px solid var(--ln);border-radius:14px;padding:14px;margin-bottom:16px}
+.panel h2{font:700 11px system-ui;letter-spacing:.11em;text-transform:uppercase;color:var(--t2);margin:0 0 10px;display:flex;gap:8px;align-items:center}
+.panel h2 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;color:var(--t1)}
+fieldset{border:0;margin:0 0 12px;padding:0}legend{font:700 11px system-ui;letter-spacing:.1em;text-transform:uppercase;color:var(--ac);margin-bottom:7px}
+label.row{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13px}
+label.row input[type=number]{width:74px;background:var(--p2);border:1px solid var(--ln);border-radius:7px;color:var(--t0);padding:4px 6px}
+input[type=checkbox],input[type=radio]{accent-color:var(--ac);width:16px;height:16px}
+input[type=range]{accent-color:var(--ac);width:100%}
+.go{width:100%;background:var(--ac);border:0;border-radius:11px;padding:12px;font-weight:700;color:#0b0820;cursor:pointer;font-size:15px}
+.go[disabled]{opacity:.5;cursor:default}
+.feed{max-height:320px;overflow:auto;font-size:12.5px}
+.feed div{padding:3px 0;border-bottom:1px solid #1d2030}
+.feed .t{color:var(--t2);font-size:11px;margin-right:6px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:var(--t2);font:600 11px system-ui;padding:6px;border-bottom:1px solid var(--ln);white-space:nowrap}
+td{padding:6px;border-bottom:1px solid #1d203099;vertical-align:top}
+tr.pick td{background:#34d39914}tr.out td{color:var(--t1)}
+.rule{display:inline-block;background:#f8717120;color:#fca5a5;border:1px solid #f8717144;border-radius:6px;padding:0 6px;margin:1px 2px;font:600 11px monospace}
+.rank{display:inline-flex;width:20px;height:20px;border-radius:50%;background:var(--ok);color:#03140c;align-items:center;justify-content:center;font:700 11px system-ui}
+.hold{border:2px solid var(--warn);background:linear-gradient(180deg,#2a2210,var(--p1))}
+.amt{font:700 40px "JetBrains Mono",Consolas,monospace}
+.acts{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+.acts button{border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer;border:1px solid}
+.yes{background:var(--ok);border-color:var(--ok);color:#03140c}.no{background:transparent;border-color:var(--bad);color:var(--bad)}
+.bars div{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:12px}
+.bars i{display:block;height:9px;border-radius:4px;background:var(--bad);opacity:.75}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px}
+.f{border:1px solid var(--ln);background:var(--p2);border-radius:99px;padding:4px 11px;cursor:pointer;font:600 12px system-ui}
+.f[aria-pressed=true]{background:var(--t0);color:#0a0b10}
+.fine{color:var(--t2);font-size:11.5px}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+pre{white-space:pre-wrap;background:var(--p2);border-radius:10px;padding:11px;font-size:12.5px;margin:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px;margin-bottom:12px}
+.kpi{background:var(--p2);border:1px solid var(--ln);border-radius:11px;padding:9px 11px}
+.kpi b{display:block;font:700 19px "JetBrains Mono",Consolas,monospace}
+</style></head><body>
+<header>
+  <div class="logo">LO<span>O</span>P</div>
+  <span class="chip" id="status">idle</span>
+  <div class="brief" id="brief">Set the rules on the left, then send Loop.</div>
+  <div class="fine mono" id="clock"></div>
+</header>
+<main>
+  <form id="controls" aria-label="What Loop must do">
+    <div class="panel">
+      <h2>The brief</h2>
+      <fieldset><legend>Where, and what each is worth</legend>
+        <label class="row"><input type="checkbox" name="city" value="LAX" checked> Los Angeles
+          <input type="number" class="cap" data-c="LAX" min="100" max="5000" placeholder="any" aria-label="Los Angeles budget"></label>
+        <label class="row"><input type="checkbox" name="city" value="SAN" checked> San Diego
+          <input type="number" class="cap" data-c="SAN" min="100" max="5000" placeholder="any" aria-label="San Diego budget"></label>
+        <label class="row"><input type="checkbox" name="city" value="SMF" checked> Sacramento
+          <input type="number" class="cap" data-c="SMF" min="100" max="5000" placeholder="any" aria-label="Sacramento budget"></label>
+      </fieldset>
+      <fieldset><legend>Total cap</legend>
+        <input type="range" id="capR" min="300" max="1500" step="10" value="900">
+        <div class="mono" style="font-size:20px;font-weight:700"><output id="capO">$900</output></div>
+      </fieldset>
+      <fieldset><legend>Choose by</legend>
+        <label class="row"><input type="radio" name="prefer" value="cheapest" checked> Cheapest</label>
+        <label class="row"><input type="radio" name="prefer" value="rating"> Best-rated stay</label>
+        <label class="row"><input type="radio" name="prefer" value="safety"> Safest area</label>
+      </fieldset>
+      <fieldset><legend>Rules Loop must keep</legend>
+        <label class="row"><input type="checkbox" id="carry_on" checked> A carry-on bag</label>
+        <label class="row"><input type="checkbox" id="private_room" checked> A private room</label>
+        <label class="row"><input type="checkbox" id="refundable" checked> Cancellable before check-in</label>
+        <label class="row"><input type="checkbox" id="no_overnight" checked> No overnight layovers</label>
+        <label class="row"><input type="checkbox" id="thrifty"> Quote only the 4 cheapest <span class="fine">(fewer page loads)</span></label>
+      </fieldset>
+      <button class="go" id="go" type="submit">Send Loop</button>
+      <div class="fine" id="note" aria-live="polite" style="margin-top:8px">The payment waits for you.</div>
+    </div>
+  </form>
+
+  <div>
+    <section class="panel hold" id="holdCard" hidden aria-live="assertive">
+      <h2 style="color:var(--warn)">Loop is waiting for you</h2>
+      <div class="amt" id="holdAmt"></div>
+      <div id="holdLines" class="mono" style="font-size:13px;margin:7px 0"></div>
+      <div id="holdAlts" class="warn" style="font-size:13px"></div>
+      <div class="fine" id="holdRem"></div>
+      <div class="acts"><button class="yes" id="allow">Allow this payment</button><button class="no" id="deny">Deny</button></div>
+      <div class="fine">Bound to this exact amount. If the price moves before it is paid, Loop stops and asks again.</div>
+    </section>
+
+    <section class="panel" aria-label="Progress">
+      <h2>What Loop is doing<span class="r" id="counts"></span></h2>
+      <div class="kpis" id="kpis"></div>
+      <div class="feed" id="feed"><div class="fine">Nothing yet.</div></div>
+    </section>
+
+    <section class="panel" aria-label="The decision">
+      <h2>Every trip it compared, and what ruled each one out<span class="r" id="decisionNote"></span></h2>
+      <div class="filters" role="group" aria-label="Filter trips">
+        <button type="button" class="f" data-v="kept" aria-pressed="true">Allowed</button>
+        <button type="button" class="f" data-v="out" aria-pressed="false">Ruled out</button>
+        <button type="button" class="f" data-v="all" aria-pressed="false">Everything</button>
+      </div>
+      <div class="bars" id="bars"></div>
+      <div style="max-height:460px;overflow:auto;margin-top:10px"><table id="table"></table></div>
+    </section>
+
+    <section class="panel" id="reportCard" hidden aria-label="Report">
+      <h2>What Loop told you</h2>
+      <pre id="report"></pre>
+    </section>
+  </div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const OT=(document.querySelector("meta[name=owner-token]")||{}).content||"";
+const COLOUR={idle:"var(--t1)","working":"var(--cy)","waiting for you":"var(--warn)",booked:"var(--ok)","nothing booked":"var(--bad)",error:"var(--bad)"};
+let view="kept", last="";
+
+$("capR").oninput=()=>$("capO").textContent="$"+$("capR").value;
+
+$("controls").onsubmit=async e=>{
+  e.preventDefault();
+  const cities=[...document.querySelectorAll("input[name=city]:checked")].map(x=>x.value);
+  if(!cities.length){$("note").textContent="Pick at least one city.";return}
+  const cityCaps={};document.querySelectorAll(".cap").forEach(i=>{if(i.value&&cities.includes(i.dataset.c))cityCaps[i.dataset.c]=i.value});
+  $("go").disabled=true;$("note").textContent="Loop is on its way…";
+  const body={cities,cityCaps,cap:$("capR").value,prefer:document.querySelector("input[name=prefer]:checked").value,
+    carry_on:$("carry_on").checked,private_room:$("private_room").checked,refundable:$("refundable").checked,
+    no_overnight:$("no_overnight").checked,thrifty:$("thrifty").checked};
+  const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json","X-Owner-Token":OT},body:JSON.stringify(body)});
+  if(!r.ok){const j=await r.json().catch(()=>({}));$("note").textContent=j.error||"Could not start.";$("go").disabled=false}
+};
+
+document.querySelectorAll(".f").forEach(b=>b.onclick=()=>{
+  view=b.dataset.v;document.querySelectorAll(".f").forEach(x=>x.setAttribute("aria-pressed",x===b));last="";draw(window._s||{});
+});
+
+async function answer(ok){
+  $("allow").disabled=$("deny").disabled=true;
+  await fetch("/api/answer",{method:"POST",headers:{"Content-Type":"application/json","X-Owner-Token":OT},body:JSON.stringify({approve:ok})});
+}
+$("allow").onclick=()=>answer(true);$("deny").onclick=()=>answer(false);
+
+const WORDS={run_started:f=>`Reading your brief: ${f.destinations.join(", ")}, cap ${f.cap}`,
+ searched:f=>`Searched ${f.merchant} in ${f.destination} — ${f.found} listings on the page`,
+ quoted:f=>`Opened checkout for ${f.ref} ${f.variant||""} — real total ${f.total}` + (f.advertised!==f.total?` (the page advertised ${f.advertised})`:""),
+ considered:f=>`Compared ${f.compared} whole trips against your rules — ${f.qualified} are allowed`,
+ chose:f=>`Best by your preference: ${f.destination} at ${f.total}`,
+ holding_payment:f=>`Holding ${f.total} and waiting for you`,
+ approved:f=>`You approved ${f.total}, bound to this exact trip`,
+ declined_by_owner:()=>`You said no. Nothing was paid.`,
+ booked:f=>`Paid ${f.merchant} ${f.charged} — confirmation ${f.confirmation}`,
+ already_booked:f=>`${f.merchant} already had ${f.confirmation}; not paying twice`,
+ payment_blocked:f=>`Stopped at the payment: ${f.reason}`,
+ payment_declined:f=>`${f.merchant} declined the card. Not retried.`,
+ report_rejected:f=>`Threw the written report away: it used ${f.invented.join(", ")}, which no page quoted`,
+ nothing_qualified:()=>`Nothing meets your rules inside the budget`,
+ stopped:f=>`Stopped: ${f.why}`,
+ run_finished:f=>`Finished — ${f.booked} paid, ${f.spent} spent`};
+
+function draw(s){
+  $("status").textContent=s.status||"idle";$("status").style.color=COLOUR[s.status]||"var(--t1)";
+  $("brief").textContent=s.brief||"Set the rules on the left, then send Loop.";
+  $("clock").textContent=s.elapsed?s.elapsed+"s":"";
+  const busy=["working","waiting for you"].includes(s.status);
+  $("go").disabled=busy;
+  if(!busy&&s.status!=="idle")$("note").textContent="Run again whenever you like.";
+
+  const E=s.entries||[];
+  $("feed").innerHTML=E.map(e=>{const w=WORDS[e.kind];return w?`<div><span class="t mono">${e.at}s</span>${esc(w(e))}</div>`:""})
+    .filter(Boolean).reverse().join("")||'<div class="fine">Nothing yet.</div>';
+
+  const quotes=E.filter(e=>e.kind==="quoted"), con=E.filter(e=>e.kind==="considered").pop();
+  const paid=E.filter(e=>e.kind==="booked"||e.kind==="already_booked");
+  $("kpis").innerHTML=
+    `<div class="kpi"><span class="fine">Checkout pages read</span><b>${quotes.length}</b></div>`+
+    `<div class="kpi"><span class="fine">Trips compared</span><b>${con?con.compared:0}</b></div>`+
+    `<div class="kpi"><span class="fine">Allowed by your rules</span><b class="ok">${con?con.qualified:0}</b></div>`+
+    `<div class="kpi"><span class="fine">Paid</span><b>${paid.length}</b></div>`;
+  $("counts").textContent=s.elapsed?`${s.elapsed}s elapsed`:"";
+
+  const h=s.hold;$("holdCard").hidden=!h;
+  if(h){$("holdAmt").textContent=h.total;
+    $("holdLines").innerHTML=h.lines.map(esc).join("<br>");
+    $("holdAlts").textContent=h.alternatives.length?"Close alternatives: "+h.alternatives.map(a=>`${a.destination} ${a.total} (${a.difference})`).join(" · "):"";
+    $("holdRem").textContent=`${h.remaining} would be left under your cap.`;
+    $("allow").disabled=$("deny").disabled=false;}
+
+  const rows=con?con.options:[];
+  const bad={};rows.forEach(r=>r.blocked_by.forEach(b=>bad[b]=(bad[b]||0)+1));
+  const worst=Object.entries(bad).sort((a,b)=>b[1]-a[1]);
+  const mx=Math.max(1,...worst.map(w=>w[1]));
+  $("bars").innerHTML=worst.map(([rule,n])=>`<div><span class="rule">${esc(rule)}</span><i style="width:${n/mx*180}px"></i><span class="fine">${n} trips</span></div>`).join("");
+  $("decisionNote").textContent=rows.length?`${rows.length} combinations`:"";
+
+  const shown=rows.filter(r=>view==="all"?true:view==="kept"?!r.blocked_by.length:r.blocked_by.length)
+                  .sort((a,b)=>(a.rank||9e9)-(b.rank||9e9)||a.cents-b.cents).slice(0,200);
+  $("table").innerHTML=rows.length?`<thead><tr><th></th><th>Where</th><th>Flight</th><th>Stay</th><th>Total</th><th>Verdict</th></tr></thead><tbody>`+
+    shown.map(r=>`<tr class="${r.rank===1?"pick":r.blocked_by.length?"out":""}">
+      <td>${r.rank?`<span class="rank">${r.rank}</span>`:""}</td>
+      <td>${esc(r.destination)}</td>
+      <td>${esc(r.flight_label||r.flight)}<div class="fine num">${esc(r.flight_total)}</div></td>
+      <td>${esc(r.stay_label||r.stay)}<div class="fine num">${esc(r.stay_total)}${r.rating?" · rated "+r.rating:""}</div></td>
+      <td class="num"><b>${esc(r.total)}</b></td>
+      <td>${r.blocked_by.length?r.blocked_by.map(b=>`<span class="rule">${esc(b)}</span>`).join("")+`<div class="fine">${esc(r.why)}</div>`
+        :`<span class="ok">allowed</span>${r.rank===1?' <b class="ok">· chosen</b>':""}${(r.warnings||[]).map(w=>`<div class="warn fine">${esc(w)}</div>`).join("")}`}</td>
+    </tr>`).join("")+"</tbody>":'<tbody><tr><td class="fine">Nothing compared yet.</td></tr></tbody>';
+
+  const o=s.outcome;$("reportCard").hidden=!o;
+  if(o)$("report").textContent=o.report||o.stopped_because||"";
+}
+
+async function poll(){
+  try{const s=await (await fetch("/api/state",{cache:"no-store"})).json();
+    window._s=s;const sig=JSON.stringify([s.status,s.entries.length,s.hold,s.outcome]);
+    if(sig!==last){last=sig;draw(s)}else{$("clock").textContent=s.elapsed?s.elapsed+"s":""}}
+  catch(e){$("status").textContent="console offline";$("status").style.color="var(--bad)"}
+}
+setInterval(poll,700);poll();
+</script></body></html>

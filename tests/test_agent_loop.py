@@ -197,3 +197,36 @@ def test_the_run_is_written_down_in_order():
     assert order[0] == "run_started" and order[-1] == "run_finished"
     assert order.index("holding_payment") < order.index("approved") < order.index("booked")
     assert order.index("quoted") < order.index("chose")
+
+
+# --------------------------------------------------------------------------- the decision trail
+def test_every_trip_considered_is_written_down_with_its_verdict():
+    """An owner judging the agent needs to see what it turned down, and which rule did it."""
+    j = ListJournal()
+    an_agent(journal=j).run(a_brief(), OWNER)
+    considered = j.of("considered")[-1]
+    assert considered["compared"] == 4, "two flights by two stays"
+    assert considered["qualified"] == 1
+    rows = considered["options"]
+    kept = [r for r in rows if not r["blocked_by"]]
+    assert len(kept) == 1 and kept[0]["rank"] == 1
+    dorm = next(r for r in rows if r["stay"] == "sdhostel")
+    assert "brief_requirements" in dorm["blocked_by"] and "private room" in dorm["why"]
+    overnight = next(r for r in rows if r["flight"] == "IA520" and r["stay"] == "lajolla")
+    assert "overnight layover" in overnight["why"]
+
+
+def test_ranks_are_unique_and_in_the_owners_order():
+    """Two fares of one flight look identical by destination and reference; they are not."""
+    flights = FakeSupplier(
+        merchant="SkyHarbor", kind=Kind.FLIGHT,
+        listings=(flight_listing(ref="SH240", variant="main", advertised="164"),
+                  flight_listing(ref="SH240", variant="basic", advertised="179")),
+        needs=frozenset({"first_name", "last_name", "email"}))
+    j = ListJournal()
+    an_agent(flights=flights, journal=j).run(a_brief(), OWNER)
+    ranked = sorted((r for r in j.of("considered")[-1]["options"] if r.get("rank")),
+                    key=lambda r: r["rank"])
+    assert [r["rank"] for r in ranked] == list(range(1, len(ranked) + 1)), "ranks must not collide"
+    assert [r["cents"] for r in ranked] == sorted(r["cents"] for r in ranked)
+    assert ranked[0]["flight_variant"] == "main"
