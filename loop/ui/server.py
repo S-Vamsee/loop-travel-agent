@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 import secrets
 import threading
 import time
 from datetime import date
 from typing import Any, Optional
 
+import requests
 from flask import Flask, jsonify, request, send_file
 
 from ..adapters import testworld
@@ -185,8 +187,20 @@ def _suppliers():
             testworld.stays(rt["stays"], on_request=saw))
 
 
+def _clean_slate() -> None:
+    """Start each demo with empty ledgers, so My trips shows this run and not the last five."""
+    rt = json.loads(RUNTIME.read_text())
+    for site in ("flights", "stays"):
+        try:
+            requests.post(f"{rt[site]}/reset", params={"scenario": "base"},
+                          headers={"X-Admin-Token": rt["admin_token"]}, timeout=20)
+        except Exception:
+            pass
+
+
 def _work(brief: Brief, thrifty: bool) -> None:
     try:
+        _clean_slate()
         flights, stays = _suppliers()
         brain = CheapestFew(n=4) if thrifty else QuoteEverything()
         agent = Agent(flights, stays, brain, WebApprover(), LiveJournal())
@@ -255,8 +269,15 @@ def page_html(n: int):
     if html is None:
         return "<!doctype html><title>gone</title><body style='font:14px system-ui;padding:20px'>" \
                "That page is no longer held.</body>", 404
-    safe = html.replace("<head>", "<head><base target='_blank'>"
-                                  "<style>a{pointer-events:none}form{pointer-events:none}</style>", 1)
+    # One Loop on screen, not two: these sites carry their own copy of the mascot for the older
+    # demo, and a cookie bar nobody needs to read twice.
+    safe = re.sub(r"<loop-mascot[^>]*>.*?</loop-mascot>"
+                  r"|<script[^>]*loop-widget[^>]*>\s*</script>"
+                  r"|<script\b(?:(?!</script>).)*loopbot(?:(?!</script>).)*</script>",
+                  "", html, flags=re.S)
+    safe = safe.replace("<head>", "<head><base target='_blank'><style>"
+                                  "a{pointer-events:none}form{pointer-events:none}"
+                                  ".cookie,#ck{display:none!important}</style>", 1)
     return safe, 200, {"Content-Type": "text/html; charset=utf-8"}
 
 

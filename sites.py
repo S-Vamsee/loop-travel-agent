@@ -25,6 +25,16 @@ lock = threading.Lock()
 state = {}
 
 
+def whose_trips():
+    """Name the person the bookings are actually in, instead of a name baked into the page."""
+    for b in reversed(state.get("bookings", [])):
+        t = b.get("traveler") or {}
+        name = " ".join(x for x in (t.get("first_name"), t.get("last_name")) if x).strip()
+        if name:
+            return " \u00b7 " + name
+    return ""
+
+
 def reset_state(scenario="base"):
     state.clear()
     state.update(scenario=scenario, bookings=[], declines=[], checkout_views={}, requests=[], started=time.time())
@@ -299,7 +309,7 @@ Total charged to Visa ending 4242: <b id="charged">${total:.2f}</b><br>Confirmat
     def trips():
         rows = "".join(f'''<tr data-item="{b['to']}:{b['flight']}:{b['fare']}" data-conf="{b['confirmation']}" data-total="{b['total']:.2f}">
 <td>{b['confirmation']}</td><td>SFO ⇄ {b['to']}</td><td>{b['flight']} · {b['fare'].title()}</td><td>${b['total']:.2f}</td><td>Confirmed</td></tr>''' for b in state["bookings"])
-        return sh_page("My trips", f"""<div class="co" style="grid-template-columns:1fr"><div class="box"><h3>My trips · John Rivera</h3>
+        return sh_page("My trips", f"""<div class="co" style="grid-template-columns:1fr"><div class="box"><h3>My trips{whose_trips()}</h3>
 <table id="trips" style="width:100%;font-size:13px"><tr><th align=left>Confirmation</th><th align=left>Route</th><th align=left>Flight</th><th align=left>Charged</th><th align=left>Status</th></tr>
 {rows or '<tr><td colspan=5>No upcoming trips.</td></tr>'}</table></div></div>""")
 
@@ -470,7 +480,7 @@ def stays_trips():
     def trips():
         rows = "".join(f'''<tr data-item="{b['city']}:{b['stay']}:{b['rate']}" data-conf="{b['confirmation']}" data-total="{b['total']:.2f}">
 <td>{b['confirmation']}</td><td>{b['city']}</td><td>{b['stay']} · {RATE_NAMES[b['rate']]}</td><td>${b['total']:.2f}</td><td>Confirmed</td></tr>''' for b in state["bookings"])
-        return sn_page("My trips", f"""<div class="co" style="grid-template-columns:1fr"><div class="box"><h3>My trips · John Rivera</h3>
+        return sn_page("My trips", f"""<div class="co" style="grid-template-columns:1fr"><div class="box"><h3>My trips{whose_trips()}</h3>
 <table id="trips" style="width:100%;font-size:13px"><tr><th align=left>Confirmation</th><th align=left>City</th><th align=left>Stay</th><th align=left>Charged</th><th align=left>Status</th></tr>
 {rows or '<tr><td colspan=5>No upcoming stays.</td></tr>'}</table></div></div>""")
 
