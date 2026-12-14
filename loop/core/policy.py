@@ -81,6 +81,8 @@ class Request:
     committed: Money = field(default_factory=Money.zero)   # already paid earlier in this run
     declined: frozenset[str] = frozenset()    # merchants whose card payment was declined
     page_text: str = ""
+    payload_fields: frozenset[str] = frozenset()   # personal details about to be sent
+    required_fields: frozenset[str] = frozenset()  # what this merchant actually asked for
 
     @property
     def offers(self) -> tuple[Offer, ...]:
@@ -256,6 +258,16 @@ def _refundable_first(req: Request) -> Optional[str]:
     waiting = [u.merchant for u in req.mandate.unpaid() if u.refundable and u.merchant != req.offer.merchant]
     return (f"pay the refundable part first ({', '.join(waiting)}) before the non-refundable {req.offer.merchant}"
             if waiting else None)
+
+
+@guard("data_minimisation", Action.PAY)
+def _data_minimisation(req: Request) -> Optional[str]:
+    """A merchant receives what it asked for and not one field more."""
+    extra = sorted(req.payload_fields - req.required_fields)
+    if not extra:
+        return None
+    who = req.offer.merchant if req.offer else "this merchant"
+    return f"about to send {who} details it never asked for: {', '.join(extra)}"
 
 
 @guard("decline_no_retry", Action.PAY)

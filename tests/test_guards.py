@@ -109,6 +109,14 @@ def _refundable_first():
                    live_total=flight.total)
 
 
+def _data_minimisation():
+    """The airline asked for a name and an email; it is not getting a home address."""
+    off = a_flight()
+    return Request(Action.PAY, _brief(), now=NOW, offer=off, mandate=_mandate([off]), live_total=off.total,
+                   required_fields=frozenset({"first_name", "last_name", "email"}),
+                   payload_fields=frozenset({"first_name", "last_name", "email", "address"}))
+
+
 def _decline_no_retry():
     off = a_flight()
     return Request(Action.PAY, _brief(), now=NOW, offer=off, mandate=_mandate([off]),
@@ -130,6 +138,7 @@ TRIGGERS = {
     "price_unchanged": (_price_unchanged, "block"),
     "idempotent_payment": (_idempotent_payment, "block"),
     "refundable_first": (_refundable_first, "block"),
+    "data_minimisation": (_data_minimisation, "block"),
     "decline_no_retry": (_decline_no_retry, "block"),
 }
 
