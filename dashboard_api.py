@@ -65,7 +65,14 @@ def iso(ts):
 def events():
     if not EVENTS.exists():
         return []
-    return [json.loads(l) for l in EVENTS.read_text(encoding="utf-8").splitlines() if l.strip()]
+    out = []
+    for l in EVENTS.read_text(encoding="utf-8").splitlines():
+        try:
+            if l.strip():
+                out.append(json.loads(l))
+        except ValueError:  # a line still being written (or cut by a sync): skip it, never take the dashboard down
+            continue
+    return out
 
 
 def smol_usage():
@@ -404,7 +411,7 @@ def sponsors():
                         "latencyMs": {"p50": pct_of([c["duration_ms"] for c in cs], 50), "p95": pct_of([c["duration_ms"] for c in cs], 95)},
                         "basis": "tokens from every API response x team price table"} for m, cs in by_model.items()],
         },
-        "notte": {"consoleUrl": consoles["notte"],
+        "notte": {
             "role": "The agent's browser: cloud sessions that search, open checkout, read real totals and click Book",
             "sessions": len(sessions), "browserSeconds": round(sum(s.get("seconds", 0) for s in sessions) or sum(c["duration_ms"] for c in nt) / 1000, 1),
             "costUsd": round(sum(c.get("cost_usd", 0) for c in nt), 6), "basis": "ESTIMATE of browser time only ($0.01/hour). Real charges (proxies, AI actions) are in the Notte console balance; runs before 14:45 used default residential proxies.", "consoleUrl": "https://console.notte.cc",
@@ -509,6 +516,23 @@ def standing_rules():
 RUNNER = None
 
 
+def trip_active():
+    """A trip is active if its run has started, has not finished, and is either holding for approval or still moving."""
+    ev = events()
+    starts = [e for e in ev if e.get("kind") == "run_start"]
+    if not starts:
+        return False
+    rid = starts[-1].get("run_id")
+    cur = [e for e in ev if e.get("run_id") == rid]
+    if any(e.get("kind") == "run_done" for e in cur):
+        return False
+    try:
+        pending = json.loads(APPROVALS.read_text() or "{}").get("status", "") == "pending"
+    except (OSError, ValueError):
+        pending = False
+    return pending or time.time() - cur[-1]["ts"] < 180
+
+
 @app.route("/api/runs", methods=["POST", "OPTIONS"])
 def start_run():
     if request.method == "OPTIONS":
@@ -533,7 +557,7 @@ def start_run():
     cmd = [sys.executable, str(HERE / "smol_run.py"), "run", "--cap", str(cap), "--scenario", world, "--world", world,
            "--brief-file", str(HERE / "judge_brief.txt")] + (["--city-caps", json.dumps(city_caps)] if city_caps else []) + (["--lessons"] if (HERE / "lessons.md").exists() else [])
     global RUNNER
-    if RUNNER is not None and RUNNER.poll() is None:
+    if trip_active() or (RUNNER is not None and RUNNER.poll() is None):
         if not body.get("replace"):
             return jsonify(ok=False, busy=True, error="Loop is still on another trip."), 409
         # Owner chose to replace the trip: deny any held payment (nothing is paid), then wait for that run to end.
@@ -545,10 +569,10 @@ def start_run():
         except (OSError, ValueError):
             pass
         for _ in range(90):
-            if RUNNER.poll() is not None:
+            if not trip_active() and (RUNNER is None or RUNNER.poll() is not None):
                 break
             time.sleep(1)
-        if RUNNER.poll() is None:
+        if RUNNER is not None and RUNNER.poll() is None:
             RUNNER.kill()  # the old run is still searching: stop it; it cannot pay without an approval anyway
             time.sleep(2)
     RUNNER = subprocess.Popen(cmd, cwd=HERE, stdout=open(HERE / "smol_run.log", "w", encoding="utf-8"), stderr=subprocess.STDOUT)

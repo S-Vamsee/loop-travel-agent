@@ -187,7 +187,7 @@ function render(){
  const X=derive(),r=X.r,st=(D.agent&&D.agent.status)||"idle";
  const col={running:"#60a5fa",waiting_approval:"var(--warn)",succeeded:"var(--ok)",failed:"var(--bad)",stalled:"var(--bad)"}[st]||"var(--t1)";
  $("status").textContent=st.replace("_"," ");$("status").style.color=col;
- $("goal").innerHTML=`<b>Goal:</b> ${esc(r.choreTitle||"Waiting for a run")} · ${esc(((r.brief||"").split(/\r?\n/)[0]||"").replace("I'm leaving from San Francisco. ","SF: ").replace(" for Mar 12-15, 2027 (3 nights).",""))} · Mar 12–15 · cap <b>${$$(X.cap,0)}</b>${r.id?` · <span class="fine mono">${esc(r.id)}</span>`:""}`;
+ $("goal").innerHTML=`<b>Goal:</b> ${esc(r.choreTitle||"Waiting for a run")} · ${esc(((r.brief||"").split(/\r?\n/)[0]||"").replace("I'm leaving from San Francisco. ","SF: ").replace(" for Mar 12-15, 2027 (3 nights).",""))}${(()=>{const b=r.brief||"",m=b.match(/My budget per city: ([^.]*)\./),p=b.match(/Pick (the [^.]*?)(?: \(|\.)/);return (m?" · <b>per city:</b> "+esc(m[1]):"")+(p?" · <b>by:</b> "+esc(p[1].replace("the trip whose stay has ","").replace("the trip whose stay is in ","")):"")})()} · Mar 12–15 · cap <b>${$$(X.cap,0)}</b>${r.id?` · <span class="fine mono">${esc(r.id)}</span>`:""}`;
  kpis(X);stages(X);consoles(X);reads(X);
  $("say").textContent=(D.mascot&&D.mascot.line)||"Waiting for a trip to plan.";
  if(r.viewerUrl){if($("viewer").getAttribute("src")!==r.viewerUrl)$("viewer").src=r.viewerUrl;$("viewer").hidden=false;$("noview").hidden=true;$("vwhere").innerHTML=(st==="running"||st==="waiting_approval"?"● live":"replay of the last session")+` · <a href="${esc(r.viewerUrl)}" target="_blank" rel="noopener">Open live view in a new tab ↗</a> · <button class="fchip" id="reloadv" type="button">Reload view</button>`;
