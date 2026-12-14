@@ -165,8 +165,10 @@ def _brief_requirements(req: Request) -> Optional[str]:
                 bad.append(f"{o.ref}: not a private room")
             if b.refundable_stay and not o.refundable_before(b.dates.start):
                 bad.append(f"{o.ref}: no free cancellation before check-in {b.dates.start}")
-        if not b.allow_extras and o.unrequested_extras:
-            bad.append(f"{o.ref}: unrequested extras ({', '.join(o.unrequested_extras)})")
+        asked_for = {"carry_on"} if b.carry_on else set()
+        extras = tuple(e for e in o.unrequested_extras if e not in asked_for)
+        if not b.allow_extras and extras:
+            bad.append(f"{o.ref}: unrequested extras ({', '.join(extras)})")
     return "; ".join(bad) or None
 
 
