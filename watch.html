@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Test console</title><style>
+body{font:14px system-ui,sans-serif;margin:0;background:#0b1020;color:#e6edf7}header{padding:10px 16px;background:#121a30;display:flex;gap:16px;align-items:center}
+.g{display:grid;grid-template-columns:3fr 2fr;gap:12px;padding:12px}.p{background:#121a30;border:1px solid #1e2a47;border-radius:10px;padding:12px}
+h3{margin:0 0 8px;font-size:13px;color:#8fa3c7;text-transform:uppercase;letter-spacing:.06em}iframe{width:100%;aspect-ratio:16/10;border:0;border-radius:8px;background:#000}
+table{width:100%;border-collapse:collapse;font:12px monospace}td{padding:3px 4px;border-bottom:1px solid #1e2a47}.bad{color:#ff6b81}.ok{color:#38f2a2}
+button{padding:10px 14px;border-radius:8px;border:0;font-weight:600;cursor:pointer;margin-right:6px}.a1{background:#38f2a2}.a2{background:#3be8ff}.d{background:#ff4d6a;color:#fff}
+#hold{border:2px solid #ffb547}.big{font:600 34px monospace}</style></head><body>
+<header><b>TEST CONSOLE (not the demo dashboard)</b><span id="st"></span><span id="line" style="color:#3be8ff"></span><span style="margin-left:auto" id="cost"></span></header>
+<div class="g"><div><div class="p"><h3>Notte live browser</h3><iframe id="v"></iframe><div id="nov" style="color:#8fa3c7">waiting for a run...</div></div>
+<div class="p" style="margin-top:12px"><h3>Checkout quotes the agent read</h3><table id="q"></table></div></div>
+<div><div class="p" id="hold" style="display:none"><h3>Payment held for you</h3><div class="big" id="amt"></div><div id="bd"></div><div id="alt" style="color:#ffb547;margin:6px 0"></div>
+<button class="a1" onclick="dec(true,'once')">Allow once</button><button class="a2" onclick="dec(true,'always')">Allow always (within limits)</button><button class="d" onclick="dec(false,'deny')">Deny</button></div>
+<div class="p" style="margin-top:12px"><h3>Booked</h3><div id="bk">nothing yet</div></div>
+<div class="p" style="margin-top:12px"><h3>Steps</h3><table id="s"></table></div>
+<div class="p" style="margin-top:12px"><h3>Report</h3><div id="rep" style="white-space:pre-wrap"></div></div></div></div>
+<script>let pend=null;async function tick(){try{const d=await (await fetch('/api/dashboard')).json();const r=d.currentRun||{};
+st.textContent=(d.agent.status||'')+' · '+(r.scenario||'');line.textContent=d.mascot.line||'';cost.textContent=r.cost?('run cost $'+r.cost.totalUsd.toFixed(4)):'';
+if(r.viewerUrl&&v.src!==r.viewerUrl){v.src=r.viewerUrl;nov.textContent=''}
+q.innerHTML=(r.quotes||[]).map(x=>`<tr><td>${x.merchant}</td><td>${x.item}</td><td>$${x.totalUsd.toFixed(2)}</td><td class="${x.violations.length?'bad':'ok'}">${x.violations.join(', ')||'ok'}</td></tr>`).join('');
+s.innerHTML=(r.steps||[]).slice(-14).reverse().map(x=>`<tr><td>${x.i}</td><td>${x.model||''}</td><td class="${x.blocked?'bad':''}">${x.label}</td></tr>`).join('');
+bk.innerHTML=(r.bookings||[]).map(b=>`${b.merchant} ${b.item} <b>$${b.totalUsd.toFixed(2)}</b> · ${b.confirmation}`).join('<br>')||'nothing yet';rep.textContent=r.report||'';
+pend=d.pendingApproval;hold.style.display=pend?'block':'none';if(pend){amt.textContent='$'+pend.amountUsd.toFixed(2);
+bd.innerHTML=pend.breakdown.map(b=>`${b.label}: $${b.usd.toFixed(2)}`).join('<br>');alt.textContent=(pend.alternatives||[]).map(a=>'Close alternative: '+a.destination+' $'+a.totalUsd.toFixed(2)).join(' · ')}}catch(e){st.textContent='backend offline'}}
+async function dec(ok,scope){if(!pend)return;await fetch('/api/approvals/'+pend.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approve:ok,scope})});tick()}
+setInterval(tick,1000);tick();</script><script defer src="/loop-widget.js"></script>
+<loop-mascot id="loop" src="/api/dashboard" style="--loop-size:200px;position:absolute;z-index:50;left:20px;top:80px;transition:left 1.2s ease,top 1.2s ease;pointer-events:none;filter:drop-shadow(0 10px 18px #0008)"></loop-mascot>
+<script>
+const TARGET={idle:"v",thinking:"v",browsing:"v",typing:"v",checking:"q",asking:"hold",paying:"bk",success:"bk",blocked:"q",fail:"rep",learning:"rep"};
+function moveLoop(){const L=document.getElementById("loop");if(!L)return;const st=L.dataset.state||"idle";
+let el=document.getElementById(TARGET[st]||"v");if(!el||el.offsetParent===null)el=document.getElementById("v");
+const r=el.getBoundingClientRect(),w=L.offsetWidth||200,h=L.offsetHeight||260;
+const x=Math.min(window.scrollX+r.right-w*0.75,window.scrollX+document.documentElement.clientWidth-w-8),y=window.scrollY+r.top-h*0.35;
+L.style.left=Math.max(8,x)+"px";L.style.top=Math.max(8,y)+"px";}
+setInterval(moveLoop,700);window.addEventListener("resize",moveLoop);
+</script>
+</body></html>

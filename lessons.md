@@ -1,0 +1,4 @@
+- Verify all trip constraints, quote the real checkout total for each exact item you intend to book, and obtain explicit approval for the within-budget itinerary before booking in the required order.
+- Stop when the approved price or itinerary changes, account for any component already booked, and obtain fresh approval on the exact replacement and its checkout total before booking it.
+- Skip page visits and quotes for known rule violations or options whose reliable lower bounds, including mandatory fees and required baggage, rule them out of both the booking decision and any requested comparison.
+- Reuse valid quotes for unchanged options unless checkout requires a refresh, and revisit other destinations after a partial booking only if switching is actionable or the user requested an updated comparison.

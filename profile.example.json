@@ -1,0 +1,11 @@
+{
+  "_note": "Example profile. Copy to profile.json and fill in. Never commit the real one.",
+  "first_name": "John",
+  "last_name": "Rivera",
+  "date_of_birth": "1991-04-18",
+  "gender": "M",
+  "email": "john.rivera@example.test",
+  "phone": "+1-415-555-0100",
+  "address": "1 Test Street, San Francisco, CA 94107",
+  "payment": "card on file, Visa ending 4242 (test card, tokenized by the site)"
+}

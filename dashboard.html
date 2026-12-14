@@ -1,0 +1,327 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loop · Mission Control</title>
+<style>
+:root{--bg:#0a0b10;--p1:#12131b;--p2:#181a25;--ln:#272a3a;--t0:#f1f2f8;--t1:#a3a8c3;--t2:#7d83a3;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--ac:#8b7bff;--oa:#e5e7eb;--no:#38bdf8;--sm:#a3e635;--tr:#fb923c;--cl:#d97757}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--t0);font:14px/1.45 Inter,system-ui,-apple-system,sans-serif}
+.mono,.num,td.n{font-family:"JetBrains Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
+a{color:#93c5fd}button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #fde047;outline-offset:2px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:12px 20px;background:var(--p1);border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:30}
+.logo{font:800 18px system-ui;letter-spacing:.12em}.logo span{color:var(--ac)}
+.chip{padding:3px 10px;border-radius:99px;font:700 11px system-ui;letter-spacing:.06em;text-transform:uppercase;border:1px solid currentColor}
+.goal{flex:1;min-width:280px;color:var(--t1);font-size:13px}.goal b{color:var(--t0)}
+.btn{background:var(--ac);border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer;color:#0b0820}
+.btn.ghost{background:transparent;border:1px solid var(--ln);color:var(--t0)}
+.conn{font:600 12px system-ui;color:var(--t1)}.conn i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px}
+nav.consoles{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 20px;background:#0e0f16;border-bottom:1px solid var(--ln);font-size:12.5px}
+nav.consoles a{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--t0);border:1px solid var(--ln);border-radius:99px;padding:5px 12px;background:var(--p2)}
+nav.consoles a:hover{border-color:var(--ac)}nav.consoles small{color:var(--t1)}
+main{padding:16px 20px 40px;display:grid;gap:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px}
+.kpi{background:var(--p1);border:1px solid var(--ln);border-radius:14px;padding:12px;text-align:left;cursor:pointer;position:relative;transition:border-color .2s,transform .2s}
+.kpi:hover{border-color:var(--ac);transform:translateY(-1px)}
+.kpi .k{font:600 11px system-ui;letter-spacing:.08em;text-transform:uppercase;color:var(--t2)}
+.kpi .v{font:700 22px "JetBrains Mono",Consolas,monospace;margin:4px 0 2px}.kpi .s{font-size:12px;color:var(--t1)}
+.meter{height:6px;background:var(--p2);border-radius:4px;overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;border-radius:4px;transition:width .6s}
+.more{position:absolute;right:10px;top:10px;font-size:11px;color:var(--t2)}
+.rail{background:var(--p1);border:1px solid var(--ln);border-radius:14px;padding:12px 14px}
+.stages{display:flex;gap:6px;flex-wrap:wrap;align-items:stretch}
+.stage{flex:1;min-width:120px;background:var(--p2);border:1px solid var(--ln);border-radius:12px;padding:10px;cursor:pointer;text-align:left;position:relative}
+.stage .t{font-weight:700;font-size:13px}.stage .d{font-size:11px;color:var(--t1)}
+.stage.done{border-color:#1f6f53}.stage.done .ic{background:var(--ok);color:#03140c}
+.stage.now{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn),0 0 24px #fbbf2433}.stage.now .ic{background:var(--warn);color:#201500;animation:pulse 1.2s infinite}
+.stage.sel{outline:2px solid var(--ac)}
+.ic{display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;background:var(--ln);font:700 12px system-ui;margin-right:6px;vertical-align:middle}
+@keyframes pulse{50%{box-shadow:0 0 0 6px #fbbf2433}}
+.say{margin-top:10px;display:flex;gap:10px;align-items:center;font-size:13px;flex-wrap:wrap}.say b{color:var(--ac)}
+.grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px}
+@media (max-width:1100px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--p1);border:1px solid var(--ln);border-radius:14px;padding:14px}
+.panel h2{font:700 12px system-ui;letter-spacing:.1em;text-transform:uppercase;color:var(--t2);margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.panel h2 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500}
+iframe{width:100%;aspect-ratio:16/10;border:0;border-radius:10px;background:#000;display:block}
+.empty{color:var(--t2);font-size:13px;padding:10px 0}
+.hold{border:2px solid var(--warn);background:linear-gradient(180deg,#2a2210,var(--p1))}
+.amt{font:700 40px "JetBrains Mono",Consolas,monospace}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.acts button{border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer;border:1px solid}
+.a1{background:var(--ok);border-color:var(--ok);color:#03140c}.a2{background:#60a5fa;border-color:#60a5fa;color:#03121f}.a3{background:transparent;border-color:var(--bad);color:var(--bad)}
+.cities{display:grid;gap:8px}
+.city{display:grid;grid-template-columns:1fr auto;gap:2px 10px;background:var(--p2);border:1px solid var(--ln);border-radius:12px;padding:10px 12px}
+.city.best{border-color:var(--ok)}.city .nm{font-weight:700}.city .pr{font:700 18px "JetBrains Mono",Consolas,monospace;text-align:right}
+.city .ln{font-size:12px;color:var(--t1);grid-column:1/3}
+.vio{display:inline-block;background:#f8717122;color:#fca5a5;border-radius:6px;padding:0 6px;margin:1px 2px;font-size:11px}
+.ticket{border:1px dashed #60a5fa;background:linear-gradient(135deg,#111a33,#1a1233)}
+.ticket .row{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px}
+[role=tablist]{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--ln)}
+[role=tab]{background:transparent;border:1px solid transparent;border-bottom:0;padding:9px 14px;border-radius:10px 10px 0 0;cursor:pointer;color:var(--t1);font-weight:600}
+[role=tab][aria-selected=true]{background:var(--p1);border-color:var(--ln);color:var(--t0)}
+[role=tabpanel]{background:var(--p1);border:1px solid var(--ln);border-top:0;border-radius:0 0 14px 14px;padding:14px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.fchip{border:1px solid var(--ln);background:var(--p2);border-radius:99px;padding:5px 11px;cursor:pointer;font-size:12px;font-weight:600}
+.fchip[aria-pressed=true]{background:var(--t0);color:#0a0b10}
+input[type=search]{background:var(--p2);border:1px solid var(--ln);border-radius:10px;padding:7px 10px;color:var(--t0);min-width:220px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{color:var(--t2);font:600 11px system-ui;text-align:left;padding:6px;border-bottom:1px solid var(--ln);white-space:nowrap}
+th button{background:none;border:0;cursor:pointer;color:inherit;font:inherit;padding:0}
+td{padding:6px;border-bottom:1px solid #20233199;vertical-align:top}
+tr.click{cursor:pointer}tr.click:hover td{background:#ffffff06}
+.pv{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.lat{display:inline-block;height:6px;border-radius:3px;background:var(--ac);vertical-align:middle;margin-left:6px}
+pre{background:var(--p2);border-radius:10px;padding:10px;overflow:auto;font-size:12px;margin:4px 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media (max-width:1000px){.two{grid-template-columns:1fr}}
+.card{background:var(--p2);border:1px solid var(--ln);border-radius:12px;padding:12px}
+.card h3{margin:0 0 8px;font-size:14px}
+.fine{font-size:11.5px;color:var(--t2)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+dialog{background:var(--p1);color:var(--t0);border:1px solid var(--ln);border-radius:16px;width:min(760px,94vw);max-height:86vh;padding:18px}
+dialog::backdrop{background:#000a}dialog h2{margin:0 0 10px}
+</style></head><body>
+<a href="#tabs" class="sr">Skip to details</a>
+<header>
+ <div class="logo">LO<span>O</span>P <span class="fine" style="letter-spacing:.15em">MISSION CONTROL</span></div>
+ <span class="chip" id="status" role="status">idle</span>
+ <div class="goal" id="goal">Loading…</div>
+ <span class="conn" aria-live="polite"><i id="dot"></i><span id="conn">connecting</span></span>
+ <button class="btn" id="start">▶ Start live run</button>
+</header>
+<nav class="consoles" aria-label="Provider consoles (open in a new tab)" id="consoles">
+ <small>Real consoles:</small>
+ <a href="https://platform.openai.com/usage" target="_blank" rel="noopener"><span class="pv" style="background:var(--oa)"></span>OpenAI usage <small id="c-oa"></small> ↗</a>
+ <a href="https://console.notte.cc/overview" target="_blank" rel="noopener"><span class="pv" style="background:var(--no)"></span>Notte overview <small id="c-no"></small> ↗</a>
+ <a href="https://smolmachines.com/console/activity" target="_blank" rel="noopener"><span class="pv" style="background:var(--sm)"></span>smol activity <small id="c-sm"></small> ↗</a>
+ <a href="https://app.traceroot.ai/projects/7e3cb6ab-306c-4232-ac51-1c7ba547afc5/traces?date_filter=1d" target="_blank" rel="noopener"><span class="pv" style="background:var(--tr)"></span>traceroot traces <small id="c-tr"></small> ↗</a>
+ <a href="https://claude.ai/settings/usage" target="_blank" rel="noopener"><span class="pv" style="background:var(--cl)"></span>Claude usage <small id="c-cl"></small> ↗</a>
+</nav>
+<main>
+ <section class="kpis" aria-label="Live metrics. Activate any tile for details." id="kpis"></section>
+ <section class="rail" aria-label="Progress">
+  <div class="stages" id="stages" role="list"></div>
+  <div class="say" aria-live="polite"><b>Loop:</b><span id="say">…</span><span class="fine" style="margin-left:auto">Loop works inside the booking sites (right edge of the live browser) and outlines what it touches.</span></div>
+ </section>
+ <div class="grid">
+  <section class="panel" aria-label="Live browser"><h2>Live browser · Notte<span class="r fine" id="vwhere"></span></h2><iframe id="viewer" title="Live cloud browser the agent is driving" hidden></iframe><div class="empty" id="noview">No browser session yet. Press "Start live run".</div></section>
+  <div style="display:grid;gap:16px;align-content:start">
+   <section class="panel hold" id="hold" hidden aria-live="assertive" aria-label="Payment approval"></section>
+   <section class="panel ticket" id="ticket" hidden aria-label="Booked trip"></section>
+   <section class="panel" aria-label="Destination comparison"><h2>Compare · real checkout totals<span class="r fine" id="capnote"></span></h2><div class="cities" id="cities"><div class="empty">No quotes yet.</div></div><div id="ruled" style="margin-top:8px"></div></section>
+  </div>
+ </div>
+ <section id="tabs" aria-label="Details">
+  <div role="tablist" aria-label="Detail views" id="tablist"></div>
+  <div id="panels"></div>
+ </section>
+</main>
+<dialog id="dlg" aria-labelledby="dlgT"><form method="dialog" style="float:right"><button class="btn ghost" aria-label="Close details">✕</button></form><h2 id="dlgT"></h2><div id="dlgB"></div></dialog>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $$=(x,d=2)=>x==null||isNaN(x)?"–":"$"+Number(x).toFixed(d);
+const fmt=n=>n==null?"–":Number(n).toLocaleString();
+const ms=n=>n==null?"–":n>=1000?(n/1000).toFixed(n>=10000?0:1)+" s":Math.round(n)+" ms";
+const CITY={LAX:"Los Angeles",SAN:"San Diego",SMF:"Sacramento"};
+const PV={openai:"var(--oa)",notte:"var(--no)",smol:"var(--sm)",traceroot:"var(--tr)"};
+const STAGES=[{id:"flights",t:"Search flights",tools:["search_flights"]},{id:"hotels",t:"Search hotels",tools:["search_stays","view_stay"]},
+ {id:"quote",t:"Read real totals",tools:["quote_flight","quote_stay"]},{id:"approve",t:"Your approval",tools:["request_approval"]},
+ {id:"book",t:"Book & pay",tools:["book","recover"]},{id:"report",t:"Report",tools:["__report"]}];
+const stageOf=tool=>(STAGES.find(s=>s.tools.includes(tool))||{}).id;
+const pct=(a,q)=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(q/100*s.length))]};
+let D=null,S=null,SC=null,sig="",fails=0;
+const UI={tab:"calls",prov:new Set(),stage:null,q:"",sort:"at",dir:-1,open:new Set()};
+
+function derive(){
+ const r=D.currentRun||{},calls=(r.cost&&r.cost.apiCalls)||[],steps=r.steps||[];
+ const stepTool={};steps.forEach(s=>stepTool[s.i]=s.tool);
+ calls.forEach(c=>{c.stage=stageOf(stepTool[c.step])||null});
+ const oa=calls.filter(c=>c.provider==="openai"),tin=oa.reduce((a,c)=>a+(c.tokens?c.tokens.input:0),0),tout=oa.reduce((a,c)=>a+(c.tokens?c.tokens.output:0),0);
+ const llmMs=oa.reduce((a,c)=>a+c.durationMs,0);
+ const t0=r.startedAt?Date.parse(r.startedAt):null,t1=r.endedAt?Date.parse(r.endedAt):Date.now();
+ const el=t0?(t1-t0)/1000:0;
+ const booked=(r.bookings||[]).reduce((a,b)=>a+(b.totalUsd||b.total||0),0);
+ const cap=(D.trust&&D.trust.limits&&D.trust.limits.maxPerPaymentUsd)||900;
+ const fam=c=>c.provider==="openai"?"LLM inference":/click\(book\)/i.test(c.operation)?"Payment click":"Browser action";
+ const byFam={};calls.forEach(c=>(byFam[fam(c)]=byFam[fam(c)]||[]).push(c.durationMs));
+ const models={};oa.forEach(c=>{const m=models[c.model]=models[c.model]||{calls:0,in:0,out:0,cost:0,lat:[]};m.calls++;m.in+=c.tokens?c.tokens.input:0;m.out+=c.tokens?c.tokens.output:0;m.cost+=c.costUsd;m.lat.push(c.durationMs)});
+ const bp=(r.cost&&r.cost.byProvider)||{};
+ const guards=(D.trust&&D.trust.guardEvents)||[];
+ return {r,calls,steps,oa,tin,tout,llmMs,el,booked,cap,byFam,models,bp,guards,tps:llmMs?tout/(llmMs/1000):0,spm:el?steps.length/(el/60):0,allLat:calls.map(c=>c.durationMs)};
+}
+function render(){
+ const X=derive(),r=X.r,st=(D.agent&&D.agent.status)||"idle";
+ const col={running:"#60a5fa",waiting_approval:"var(--warn)",succeeded:"var(--ok)",failed:"var(--bad)"}[st]||"var(--t1)";
+ $("status").textContent=st.replace("_"," ");$("status").style.color=col;
+ $("goal").innerHTML=`<b>Goal:</b> ${esc(r.choreTitle||"Waiting for a run")} · SF → LAX / SAN / SMF · Mar 12–15 · cap <b>${$$(X.cap,0)}</b>${r.id?` · <span class="fine mono">${esc(r.id)}</span>`:""}`;
+ kpis(X);stages(X);consoles(X);
+ $("say").textContent=(D.mascot&&D.mascot.line)||"Waiting for a trip to plan.";
+ if(r.viewerUrl){if($("viewer").getAttribute("src")!==r.viewerUrl)$("viewer").src=r.viewerUrl;$("viewer").hidden=false;$("noview").hidden=true;$("vwhere").innerHTML=(st==="running"||st==="waiting_approval"?"● live":"replay of the last session")+` · <a href="${esc(r.viewerUrl)}" target="_blank" rel="noopener">Open live view in a new tab ↗</a> · <button class="fchip" id="reloadv" type="button">Reload view</button>`;
+  $("reloadv").onclick=()=>{const v=$("viewer");v.src="about:blank";setTimeout(()=>v.src=r.viewerUrl,150)}}
+ else{$("viewer").hidden=true;$("noview").hidden=false}
+ hold(D.pendingApproval);ticket(r.ticket);cities(X);tabsRender(X);
+}
+function consoles(X){const t=(D.costs&&D.costs.today&&D.costs.today.byProvider)||{};
+ $("c-oa").textContent=t.openai?$$(t.openai.costUsd)+" today":"";$("c-no").textContent=t.notte?Math.round(t.notte.browserSeconds||0)+" browser-s":"";
+ $("c-sm").textContent=X.bp.smol?$$(X.bp.smol.costUsd,3):"";$("c-tr").textContent=S&&S.traceroot?(S.traceroot.recentTraces||[]).length+" recent traces":"";
+ $("c-cl").textContent=S&&S.claude?S.claude.five_hour_window_used_pct+"% of 5-h":"";}
+function kpi(id,k,v,s,meter,color){return `<button class="kpi" data-k="${id}" aria-label="${esc(k)}: ${esc(v)}. ${esc(s)}. Open details."><span class="more" aria-hidden="true">details ›</span><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div>${meter!=null?`<div class="meter" aria-hidden="true"><i style="width:${Math.min(100,meter)}%;background:${color||"var(--ac)"}"></i></div>`:""}</button>`}
+function kpis(X){const bp=X.bp,c=X.r.cost||{},today=(D.costs&&D.costs.today)||{};
+ const oaToday=(today.byProvider&&today.byProvider.openai&&today.byProvider.openai.costUsd)||0;
+ $("kpis").innerHTML=
+  kpi("spend","Spend vs trip cap",$$(X.booked),`${$$(X.cap-X.booked)} left of ${$$(X.cap,0)}`,X.booked/X.cap*100,X.booked>X.cap?"var(--bad)":"var(--ok)")+
+  kpi("cost","Run cost",$$(c.totalUsd,4),`OpenAI ${$$(bp.openai&&bp.openai.costUsd,4)} · smol ${$$(bp.smol&&bp.smol.costUsd,3)}`)+
+  kpi("tokens","Tokens",fmt(X.tin+X.tout),`${fmt(X.tin)} in · ${fmt(X.tout)} out`)+
+  kpi("calls","API calls",fmt(X.calls.length),`OpenAI ${X.oa.length} · Notte ${X.calls.filter(c=>c.provider==="notte").length}`)+
+  kpi("latency","Latency p50 / p95",`${ms(pct(X.allLat,50))} / ${ms(pct(X.allLat,95))}`,`LLM p95 ${ms(pct(X.byFam["LLM inference"]||[],95))}`)+
+  kpi("speed","Speed",`${X.spm.toFixed(1)}/min`,`${X.steps.length} steps · ${Math.floor(X.el/60)}m ${Math.round(X.el%60)}s · ${X.tps.toFixed(0)} tok/s`)+
+  kpi("guard","Guard",`${X.guards.filter(g=>g.decision==="blocked").length} blocked`,`${X.guards.filter(g=>g.decision!=="blocked").length} checks passed this run`)+
+  kpi("limits","Credits & limits",$$(oaToday,2),`OpenAI used today of $100 credit${S&&S.claude?" · Claude "+S.claude.five_hour_window_used_pct+"% of 5-h":""}`,oaToday,"var(--oa)");
+ document.querySelectorAll(".kpi").forEach(b=>b.onclick=()=>detail(b.dataset.k,X));}
+function stages(X){const used=new Set(X.steps.map(s=>stageOf(s.tool)).filter(Boolean));const st=D.agent&&D.agent.status;
+ if(st==="succeeded"||st==="failed")used.add("report");
+ const last=X.steps.length?stageOf(X.steps[X.steps.length-1].tool):null;
+ const now=st==="waiting_approval"?"approve":st==="running"?last:null;
+ $("stages").innerHTML=STAGES.map((s,i)=>{const n=X.steps.filter(x=>stageOf(x.tool)===s.id).length,cl=X.calls.filter(c=>c.stage===s.id);
+  const state=s.id===now?"now":used.has(s.id)?"done":"";const tok=cl.reduce((a,c)=>a+(c.tokens?c.tokens.input+c.tokens.output:0),0);
+  return `<button role="listitem" class="stage ${state} ${UI.stage===s.id?"sel":""}" data-s="${s.id}" aria-pressed="${UI.stage===s.id}" aria-label="Stage ${i+1}, ${s.t}: ${state||"not started"}. ${n} steps. Filter details to this stage.">
+  <div class="t"><span class="ic" aria-hidden="true">${state==="done"?"✓":i+1}</span>${s.t}</div><div class="d">${n} steps · ${cl.length} calls · ${fmt(tok)} tok · ${$$(cl.reduce((a,c)=>a+c.costUsd,0),4)}</div></button>`}).join("");
+ document.querySelectorAll(".stage").forEach(b=>b.onclick=()=>{UI.stage=UI.stage===b.dataset.s?null:b.dataset.s;sig="";render()});}
+function hold(p){const h=$("hold");h.hidden=!p;if(!p)return;
+ h.innerHTML=`<h2 style="color:var(--warn)">Payment held for you</h2><div class="amt">${$$(p.amountUsd)}</div>
+ <div class="mono" style="font-size:13px;margin:6px 0">${(p.breakdown||[]).map(b=>esc(b.label)+": "+$$(b.usd)).join("<br>")}</div>
+ ${(p.alternatives||[]).length?`<div class="warn" style="font-size:13px">Close alternative: ${p.alternatives.map(a=>esc(CITY[a.destination]||a.destination)+" "+$$(a.totalUsd)).join(", ")}</div>`:""}
+ <div class="fine">${p.remainingUsd!=null?$$(p.remainingUsd)+" stays under your cap · ":""}approval is bound to this exact amount and re-checked at the pay click</div>
+ <div class="acts"><button class="a1" data-d="once">Allow once</button><button class="a2" data-d="always">Allow always (within limits)</button><button class="a3" data-d="deny">Deny</button></div>`;
+ h.querySelectorAll("button[data-d]").forEach(b=>b.onclick=async()=>{b.disabled=true;await fetch("/api/approvals/"+encodeURIComponent(p.id),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({approve:b.dataset.d!=="deny",scope:b.dataset.d})});sig="";poll()});}
+function ticket(t){const k=$("ticket");k.hidden=!(t&&t.flight&&t.stay);if(k.hidden)return;
+ k.innerHTML=`<h2 style="color:#93c5fd">Booked · ${esc(t.destination||"")}</h2><div class="fine">${esc(t.traveler)} · ${esc(t.dates)} · ${t.nights} nights</div>
+ <div class="row" style="margin-top:8px"><div>✈ <b>${esc(t.flight.airline)}</b><br>${esc(t.flight.outbound)}<br>${esc(t.flight.return)}<br>${esc(t.flight.fare)} · carry-on ${esc(t.flight.carryOn)}<br>Conf <b class="mono">${esc(t.flight.confirmation)}</b> · ${$$(t.flight.totalUsd)}</div>
+ <div>🏨 <b>${esc(t.stay.name)}</b><br>${esc(t.stay.room)}<br>${esc(t.stay.checkIn)} – ${esc(t.stay.checkOut)}<br>${esc(t.stay.rate)}<br>Conf <b class="mono">${esc(t.stay.confirmation)}</b> · ${$$(t.stay.totalUsd)}</div></div>
+ <div class="amt" style="font-size:26px;margin-top:8px">Total ${$$(t.totalUsd)}</div>`;}
+function cities(X){const q=X.r.quotes||[];if(!q.length){$("cities").innerHTML='<div class="empty">No quotes yet.</div>';$("ruled").innerHTML="";return}
+ const by={};q.forEach(x=>{const c=x.item.split(":")[0];by[c]=by[c]||{f:[],s:[]};by[c][x.merchant==="SkyHarbor"?"f":"s"].push(x)});
+ const best=a=>a.filter(x=>!x.violations.length).sort((p,q)=>p.totalUsd-q.totalUsd)[0];
+ const rows=Object.entries(by).map(([c,v])=>{const f=best(v.f),s=best(v.s);return{c,f,s,t:f&&s?f.totalUsd+s.totalUsd:null}}).sort((a,b)=>(a.t??1e9)-(b.t??1e9));
+ const top=rows.find(r=>r.t!=null&&r.t<=X.cap);
+ $("capnote").textContent=`cap ${$$(X.cap,0)}`;
+ $("cities").innerHTML=rows.map(r=>`<div class="city ${top&&r.c===top.c?"best":""}"><div class="nm">${esc(CITY[r.c]||r.c)} ${top&&r.c===top.c?'<span class="chip ok" style="margin-left:6px">best fit</span>':r.t!=null&&top?`<span class="fine">+${$$(r.t-top.t)}</span>`:""}</div>
+  <div class="pr">${r.t!=null?$$(r.t):'<span class="fine">quoting…</span>'}</div>
+  <div class="ln">✈ ${r.f?esc(r.f.name)+" · "+$$(r.f.totalUsd):"–"}</div><div class="ln">🏨 ${r.s?esc(r.s.name)+" · "+$$(r.s.totalUsd):"–"}</div>
+  ${r.t!=null?`<div class="ln"><div class="meter" role="img" aria-label="${Math.round(r.t/X.cap*100)} percent of cap"><i style="width:${Math.min(100,r.t/X.cap*100)}%;background:${r.t>X.cap?"var(--bad)":top&&r.c===top.c?"var(--ok)":"var(--t2)"}"></i></div></div>`:""}</div>`).join("");
+ const bad=q.filter(x=>x.violations.length);
+ $("ruled").innerHTML=bad.length?`<details><summary class="fine" style="cursor:pointer">${bad.length} options ruled out by your rules</summary>${bad.map(x=>`<div style="font-size:12px;margin-top:4px">${esc(x.name)} ${$$(x.totalUsd)} ${x.violations.map(v=>`<span class="vio">${esc(v)}</span>`).join("")}</div>`).join("")}</details>`:"";}
+
+const TABS=[["calls","API calls"],["tokens","Tokens & cost"],["latency","Latency & speed"],["limits","Limits & trust"],["steps","Agent steps"],["sponsors","Sponsor stack"],["evals","Evaluations"]];
+function tabsRender(X){
+ if(!$("tablist").children.length){$("tablist").innerHTML=TABS.map(([id,t])=>`<button role="tab" id="t-${id}" aria-controls="p-${id}" data-t="${id}">${t}</button>`).join("");
+  $("panels").innerHTML=TABS.map(([id])=>`<div role="tabpanel" id="p-${id}" aria-labelledby="t-${id}" tabindex="0" hidden></div>`).join("");
+  $("tablist").onclick=e=>{const b=e.target.closest("[role=tab]");if(b)selTab(b.dataset.t)};
+  $("tablist").onkeydown=e=>{const ids=TABS.map(t=>t[0]);let i=ids.indexOf(UI.tab);if(e.key==="ArrowRight")i=(i+1)%ids.length;else if(e.key==="ArrowLeft")i=(i-1+ids.length)%ids.length;else if(e.key==="Home")i=0;else if(e.key==="End")i=ids.length-1;else return;e.preventDefault();selTab(ids[i]);$("t-"+ids[i]).focus()};}
+ TABS.forEach(([id])=>{const on=id===UI.tab;$("t-"+id).setAttribute("aria-selected",on);$("t-"+id).tabIndex=on?0:-1;$("p-"+id).hidden=!on});
+ ({calls:tCalls,tokens:tTokens,latency:tLatency,limits:tLimits,steps:tSteps,sponsors:tSponsors,evals:tEvals})[UI.tab](X,$("p-"+UI.tab));
+}
+function selTab(id){UI.tab=id;sig="";render()}
+function filtered(X){return X.calls.filter(c=>(!UI.prov.size||UI.prov.has(c.provider))&&(!UI.stage||c.stage===UI.stage)&&(!UI.q||(c.operation+" "+(c.model||"")+" "+c.provider).toLowerCase().includes(UI.q)))}
+function tCalls(X,el){const keep=document.activeElement&&document.activeElement.id==="q";
+ let rows=filtered(X);const key={at:c=>c.at,ms:c=>c.durationMs,cost:c=>c.costUsd,tok:c=>c.tokens?c.tokens.input+c.tokens.output:0}[UI.sort]||(c=>c.at);
+ rows=[...rows].sort((a,b)=>(key(a)>key(b)?1:-1)*UI.dir);const mx=Math.max(1,...rows.map(c=>c.durationMs));
+ const th=(k,t)=>`<th scope="col" aria-sort="${UI.sort===k?(UI.dir>0?"ascending":"descending"):"none"}"><button data-sort="${k}">${t}${UI.sort===k?(UI.dir>0?" ▲":" ▼"):""}</button></th>`;
+ el.innerHTML=`<div class="filters" role="group" aria-label="Filter calls">${["openai","notte"].map(p=>`<button class="fchip" data-p="${p}" aria-pressed="${UI.prov.has(p)}"><span class="pv" style="background:${PV[p]}"></span>${p}</button>`).join("")}
+ ${UI.stage?`<button class="fchip" aria-pressed="true" data-clear="1">stage: ${esc(UI.stage)} ✕</button>`:""}
+ <label><span class="sr">Search calls</span><input type="search" id="q" placeholder="Search operation or model…" value="${esc(UI.q)}"></label>
+ <span class="fine">${rows.length} of ${X.calls.length} calls · ${fmt(rows.reduce((a,c)=>a+(c.tokens?c.tokens.input+c.tokens.output:0),0))} tokens · ${$$(rows.reduce((a,c)=>a+c.costUsd,0),5)} · click a row for the raw record</span></div>
+ <div style="max-height:460px;overflow:auto"><table><caption class="sr">API calls in this run</caption><thead><tr>${th("at","Time")}<th scope="col">Step</th><th scope="col">Provider</th><th scope="col">Operation</th><th scope="col">Model</th>${th("tok","Tokens in / out")}${th("ms","Latency")}${th("cost","Cost")}</tr></thead><tbody>
+ ${rows.slice(0,300).map(c=>`<tr class="click" tabindex="0" data-id="${c.id}" aria-expanded="${UI.open.has(c.id)}"><td class="n">${c.at.slice(11,19)}</td><td class="n">${c.step??""}</td><td><span class="pv" style="background:${PV[c.provider]}"></span>${c.provider}</td><td>${esc(c.operation)}</td><td class="mono">${esc(c.model||"")}</td>
+ <td class="n">${c.tokens?fmt(c.tokens.input)+" / "+fmt(c.tokens.output):c.units?c.units.qty+" "+esc(c.units.kind):""}</td><td class="n">${ms(c.durationMs)}<span class="lat" style="width:${Math.round(c.durationMs/mx*60)}px"></span></td><td class="n">${Number(c.costUsd).toFixed(6)}</td></tr>
+ ${UI.open.has(c.id)?`<tr><td colspan="8"><pre>${esc(JSON.stringify(c,null,2))}</pre></td></tr>`:""}`).join("")||'<tr><td colspan="8" class="empty">No calls yet.</td></tr>'}</tbody></table></div>`;
+ el.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{UI.prov.has(b.dataset.p)?UI.prov.delete(b.dataset.p):UI.prov.add(b.dataset.p);sig="";render()});
+ el.querySelectorAll("[data-clear]").forEach(b=>b.onclick=()=>{UI.stage=null;sig="";render()});
+ el.querySelectorAll("[data-sort]").forEach(b=>b.onclick=()=>{UI.dir=UI.sort===b.dataset.sort?-UI.dir:-1;UI.sort=b.dataset.sort;sig="";render()});
+ el.querySelectorAll("tr.click").forEach(tr=>{const f=()=>{UI.open.has(tr.dataset.id)?UI.open.delete(tr.dataset.id):UI.open.add(tr.dataset.id);sig="";render()};tr.onclick=f;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f()}}});
+ const q=$("q");q.oninput=()=>{UI.q=q.value.toLowerCase();sig="";render();const n=$("q");n.focus();n.setSelectionRange(n.value.length,n.value.length)};if(keep){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
+function bars(data,h,colorFn,label){const W=Math.max(300,data.length*14),mx=Math.max(1,...data.map(d=>d.a+(d.b||0)));
+ return `<svg viewBox="0 0 ${W} ${h}" width="100%" height="${h}" role="img" aria-label="${esc(label)}" preserveAspectRatio="none">${data.map((d,i)=>{const x=i*(W/data.length),w=Math.max(2,W/data.length-3),ha=d.a/mx*h,hb=(d.b||0)/mx*h;
+ return `<rect x="${x}" y="${h-ha-hb}" width="${w}" height="${ha}" fill="${colorFn(0)}"><title>${esc(d.label)}: ${fmt(d.a)} in / ${fmt(d.b)} out</title></rect><rect x="${x}" y="${h-hb}" width="${w}" height="${hb}" fill="${colorFn(1)}"/>`}).join("")}</svg>`}
+function tTokens(X,el){const ms_=Object.entries(X.models);let cum=0;const pts=X.calls.slice().sort((a,b)=>a.at<b.at?-1:1).map(c=>cum+=c.costUsd);const mx=Math.max(1e-9,...pts);const mo=D.modelOps||{};
+ el.innerHTML=`<div class="two"><div class="card"><h3>Per model (this run)</h3><table><thead><tr><th scope="col">Model</th><th scope="col">Calls</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Cost</th><th scope="col">p50 / p95</th></tr></thead><tbody>
+ ${ms_.map(([m,v])=>`<tr><td class="mono">${esc(m)}</td><td class="n">${v.calls}</td><td class="n">${fmt(v.in)}</td><td class="n">${fmt(v.out)}</td><td class="n">${$$(v.cost,4)}</td><td class="n">${ms(pct(v.lat,50))} / ${ms(pct(v.lat,95))}</td></tr>`).join("")||'<tr><td colspan="6" class="empty">No model calls yet.</td></tr>'}
+ <tr><th scope="row">Total</th><td class="n">${X.oa.length}</td><td class="n">${fmt(X.tin)}</td><td class="n">${fmt(X.tout)}</td><td class="n">${$$(X.oa.reduce((a,c)=>a+c.costUsd,0),4)}</td><td></td></tr></tbody></table>
+ <p class="fine">Tokens are read from each OpenAI response's usage field × price table. Routing (all runs): ${esc(mo.fastModel)} for routine steps ${mo.fastSharePct}% · ${esc(mo.reasoningModel)} at checkout / warning signs ${mo.reasoningSharePct}%.</p></div>
+ <div class="card"><h3>Tokens per model call</h3>${X.oa.length?bars(X.oa.map(c=>({label:"step "+c.step+" "+c.model,a:c.tokens?c.tokens.input:0,b:c.tokens?c.tokens.output:0})),120,i=>i?"#fbbf24":"#8b7bff","Input and output tokens per model call"):'<div class="empty">No model calls yet.</div>'}
+ <div class="fine"><span class="pv" style="background:#8b7bff"></span>input <span class="pv" style="background:#fbbf24;margin-left:8px"></span>output (hover a bar)</div>
+ <h3 style="margin-top:12px">Cumulative cost of API calls</h3><svg viewBox="0 0 300 80" width="100%" height="80" role="img" aria-label="Cumulative cost reaches ${$$(cum,4)}" preserveAspectRatio="none"><polyline fill="none" stroke="#34d399" stroke-width="2" points="${pts.map((p,i)=>`${i/(Math.max(1,pts.length-1))*300},${78-p/mx*74}`).join(" ")}"/></svg><div class="fine">${$$(cum,5)} in metered calls; smol machine time ${$$(X.bp.smol&&X.bp.smol.costUsd,4)} is billed separately (measured).</div></div></div>`}
+function tLatency(X,el){const fam=Object.entries(X.byFam),all=(D.latency&&D.latency.byStage)||[];const mxx=Math.max(1,...fam.map(([,v])=>pct(v,95)||0),...all.map(s=>s.p95));
+ const row=(n,c,p50,p95,p99)=>`<tr><td>${esc(n)}</td><td class="n">${c}</td><td class="n">${ms(p50)}</td><td class="n">${ms(p95)}</td><td class="n">${ms(p99)}</td><td style="width:40%"><svg width="100%" height="12" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><rect width="${p50/mxx*100}" height="12" fill="#8b7bff"/><rect x="${p50/mxx*100}" width="${Math.max(0,(p95-p50)/mxx*100)}" height="12" fill="#8b7bff66"/></svg></td></tr>`;
+ const t0=X.r.startedAt?Date.parse(X.r.startedAt):0,span=Math.max(1,X.el*1000),L=D.latency||{};
+ el.innerHTML=`<div class="two"><div class="card"><h3>This run, by kind</h3><table><thead><tr><th scope="col">Kind</th><th scope="col">n</th><th scope="col">p50</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">p50 ▮ p95 ▯</th></tr></thead><tbody>${fam.map(([k,v])=>row(k,v.length,pct(v,50),pct(v,95),pct(v,99))).join("")||'<tr><td colspan="6" class="empty">No calls yet.</td></tr>'}</tbody></table>
+ <h3 style="margin-top:12px">All runs today (${L.runs} runs)</h3><table><tbody>${all.map(s=>row(s.stage.replace("_"," "),s.n,s.p50,s.p95,s.p99)).join("")}</tbody></table>
+ <p class="fine">End-to-end per run: p50 ${ms(L.endToEndMs&&L.endToEndMs.p50)} · p95 ${ms(L.endToEndMs&&L.endToEndMs.p95)} (includes time waiting for your approval).</p></div>
+ <div class="card"><h3>Speed</h3><div class="mono" style="font-size:13px;line-height:1.9">${X.steps.length} steps in ${Math.floor(X.el/60)}m ${Math.round(X.el%60)}s → <b>${X.spm.toFixed(1)} steps/min</b><br>Model output: <b>${X.tps.toFixed(0)} tokens/s</b> (${fmt(X.tout)} out over ${ms(X.llmMs)} of LLM time)<br>Browser: ${X.calls.filter(c=>c.provider==="notte").length} actions, ${((X.bp.notte&&X.bp.notte.browserSeconds)||0).toFixed(1)} s of browser time<br>Demo pacing: ~2.5 s pause per step so people can follow</div>
+ <h3 style="margin-top:12px">Timeline: every call from run start</h3><svg viewBox="0 0 1000 ${Math.max(40,X.calls.length*3)}" width="100%" height="160" preserveAspectRatio="none" role="img" aria-label="Waterfall of ${X.calls.length} calls over the run">${X.calls.slice().sort((a,b)=>a.at<b.at?-1:1).map((c,i)=>{const end=Date.parse(c.at)-t0,x=Math.max(0,(end-c.durationMs)/span*1000);return `<rect x="${x}" y="${i*3}" width="${Math.max(2,c.durationMs/span*1000)}" height="2.5" fill="${PV[c.provider]}"><title>${esc(c.operation)} ${ms(c.durationMs)}</title></rect>`}).join("")}</svg>
+ <div class="fine"><span class="pv" style="background:var(--oa)"></span>OpenAI <span class="pv" style="background:var(--no);margin-left:8px"></span>Notte</div></div></div>`}
+function tLimits(X,el){const t=D.trust||{},lim=t.limits||{},cl=S&&S.claude,today=(D.costs&&D.costs.today)||{},oaT=(today.byProvider&&today.byProvider.openai&&today.byProvider.openai.costUsd)||0;
+ const m=(u,c,col)=>`<div class="meter" role="img" aria-label="${Math.round(u/c*100)} percent used"><i style="width:${Math.min(100,u/c*100)}%;background:${col}"></i></div>`;
+ const rules=(t.standingRules||[]).filter(r=>!r.revoked);
+ el.innerHTML=`<div class="two"><div class="card"><h3>Spending limits (hard, enforced in code)</h3><table><thead><tr><th scope="col">Limit</th><th scope="col">Value</th><th scope="col">Used</th></tr></thead><tbody>
+ <tr><td>Trip cap (all payments)</td><td class="n">${$$(lim.maxPerPaymentUsd,0)}</td><td style="min-width:140px">${$$(X.booked)}${m(X.booked,lim.maxPerPaymentUsd||900,"var(--ok)")}</td></tr>
+ <tr><td>Per-day cap</td><td class="n">${$$(lim.maxDailyUsd,0)}</td><td>${$$(t.spentTodayUsd)} this run</td></tr>
+ <tr><td>Price drift allowed after approval</td><td class="n">3%</td><td class="fine">above → re-quote and ask again</td></tr>
+ <tr><td>Near-tie shown to you</td><td class="n">$30</td><td class="fine">alternatives within $30</td></tr>
+ <tr><td>Approval expiry</td><td class="n">15 min</td><td class="fine">bound to merchant + item + total</td></tr>
+ <tr><td>Allowed merchants</td><td>${(lim.allowedPayees||[]).map(esc).join(", ")}</td><td class="fine">anything else blocked</td></tr>
+ <tr><td>Optional extras</td><td>none</td><td class="fine">insurance, seats, upgrades blocked</td></tr></tbody></table>
+ <h3 style="margin-top:12px">"Allow always" rules</h3>${rules.length?rules.map(r=>`<div style="font-size:13px">${esc(r.merchant)} · ${esc(r.category)} ≤ ${$$(r.max_usd)}</div>`).join("")+`<button class="btn ghost" id="revoke" style="margin-top:8px">Revoke all</button>`:'<div class="fine">None active. Every payment asks you.</div>'}</div>
+ <div class="card"><h3>Platform limits & credits</h3><table><thead><tr><th scope="col">Provider</th><th scope="col">Limit / usage</th><th scope="col">Detail</th></tr></thead><tbody>
+ <tr><td><a href="https://platform.openai.com/usage" target="_blank" rel="noopener">OpenAI ↗</a></td><td class="n">${$$(oaT)} / $100 credit</td><td style="min-width:120px">${m(oaT,100,"var(--oa)")}<span class="fine">measured from our call ledger today</span></td></tr>
+ <tr><td><a href="https://console.notte.cc/overview" target="_blank" rel="noopener">Notte ↗</a></td><td class="n">15 min max session · 5 min idle</td><td class="fine">${((X.bp.notte&&X.bp.notte.browserSeconds)||0).toFixed(0)} s used this run · balance in console</td></tr>
+ <tr><td><a href="https://smolmachines.com/console/activity" target="_blank" rel="noopener">smol ↗</a></td><td class="n">${$$(X.bp.smol&&X.bp.smol.costUsd,4)}</td><td class="fine">${fmt(X.bp.smol&&X.bp.smol.machineSeconds)} machine-seconds (agent VM lifetime, measured)</td></tr>
+ <tr><td><a href="https://app.traceroot.ai/projects/7e3cb6ab-306c-4232-ac51-1c7ba547afc5/traces?date_filter=1d" target="_blank" rel="noopener">traceroot ↗</a></td><td class="n">${fmt(X.bp.traceroot&&X.bp.traceroot.events)} events this run</td><td class="fine">free tier 50k events / month</td></tr>
+ ${cl?`<tr><td><a href="https://claude.ai/settings/usage" target="_blank" rel="noopener">Claude Code ↗</a></td><td class="n">${cl.five_hour_window_used_pct}% of 5-h window</td><td>${m(cl.five_hour_window_used_pct,100,"var(--cl)")}<span class="fine">${cl.weekly_used_pct}% weekly · ${esc(cl.plan)} · build time only</span></td></tr>`:""}
+ </tbody></table>
+ <h3 style="margin-top:12px">Guard decisions this run</h3><table><tbody>${X.guards.map(g=>`<tr><td class="${g.decision==="blocked"?"bad":"ok"}">${g.decision==="blocked"?"⛔ blocked":"✓ allowed"}</td><td>${esc(g.rule)}</td><td class="fine">${esc(g.detail)}</td></tr>`).join("")||'<tr><td class="fine">No guard checks yet this run.</td></tr>'}</tbody></table>
+ <p class="fine">Payments: ${esc(D.protocol&&D.protocol.paymentRail)}. Reconciliation: ${D.reconciliation&&D.reconciliation.matched}/${D.reconciliation&&D.reconciliation.ledgerPayments} site-ledger payments match the agent's reports.</p></div></div>`;
+ const rv=$("revoke");if(rv)rv.onclick=async()=>{await fetch("/api/standing-rules",{method:"DELETE"});sig="";poll()};}
+function tSteps(X,el){const s=X.steps.filter(x=>!UI.stage||stageOf(x.tool)===UI.stage);
+ el.innerHTML=`<div class="filters">${UI.stage?`<button class="fchip" aria-pressed="true" data-clear="1">stage: ${esc(UI.stage)} ✕</button>`:'<span class="fine">Pick a stage above to filter.</span>'}<span class="fine">Activate a step to see its API calls.</span></div>
+ <table><thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">What Loop did</th><th scope="col">Tool</th><th scope="col">Model</th><th scope="col">Calls · tokens · latency</th></tr></thead><tbody>
+ ${s.map(x=>{const c=X.calls.filter(k=>k.step===x.i);return `<tr class="click" tabindex="0" data-step="${x.i}"><td class="n">${x.i}</td><td class="n">${x.at.slice(11,19)}</td><td class="${x.blocked?"bad":""}">${esc(x.label)}${x.blocked&&x.reason?`<div class="bad fine">${esc(x.reason)}</div>`:""}</td><td class="mono">${esc(x.tool)}</td><td class="mono">${esc(x.model||"")}</td><td class="n">${c.length} · ${fmt(c.reduce((a,k)=>a+(k.tokens?k.tokens.input+k.tokens.output:0),0))} · ${ms(c.reduce((a,k)=>a+k.durationMs,0))}</td></tr>`}).join("")||'<tr><td colspan="6" class="empty">No steps yet.</td></tr>'}</tbody></table>`;
+ el.querySelectorAll("[data-clear]").forEach(b=>b.onclick=()=>{UI.stage=null;sig="";render()});
+ el.querySelectorAll("tr[data-step]").forEach(tr=>{const f=()=>stepDetail(+tr.dataset.step,X);tr.onclick=f;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f()}}});}
+function tSponsors(X,el){if(!S){el.innerHTML='<div class="empty">Loading…</div>';return}const pf=(S.smol.agentVm&&S.smol.agentVm.containmentProof)||{};
+ const card=(col,name,role,body,url)=>`<div class="card"><h3><span class="pv" style="background:${col}"></span>${name}</h3><div class="fine" style="margin-bottom:6px">${esc(role)}</div>${body}${url?`<a href="${url}" target="_blank" rel="noopener">Open ${name} console ↗</a>`:""}</div>`;
+ el.innerHTML=`<div class="two">${card(PV.openai,"OpenAI",S.openai.role,`<table><thead><tr><th scope="col">Model</th><th scope="col">Calls</th><th scope="col">Tokens in/out</th><th scope="col">Cost</th><th scope="col">p50/p95</th></tr></thead><tbody>${S.openai.models.map(m=>`<tr><td class="mono">${esc(m.model)}</td><td class="n">${m.calls}</td><td class="n">${fmt(m.inputTokens)} / ${fmt(m.outputTokens)}</td><td class="n">${$$(m.costUsd)}</td><td class="n">${ms(m.latencyMs.p50)} / ${ms(m.latencyMs.p95)}</td></tr>`).join("")}</tbody></table><p class="fine">all runs today</p>`,"https://platform.openai.com/usage")}
+ ${card(PV.notte,"Notte",S.notte.role,`<div class="mono" style="font-size:13px">${S.notte.sessions} sessions · ${S.notte.browserSeconds}s browser</div><table><tbody>${S.notte.operations.map(o=>`<tr><td>${esc(o.operation)}</td><td class="n">${o.calls}</td><td class="n fine">p50 ${ms(o.p50Ms)}</td></tr>`).join("")}</tbody></table><p class="fine">${esc(S.notte.basis)}</p>`,"https://console.notte.cc/overview")}
+ ${card(PV.smol,"smol machines",S.smol.role,`<div style="font-size:13px;line-height:1.8">${pf.guest_sees_keys_as?"✅ keys inside the VM are placeholders only":"–"}<br>${pf.egress_allowlist?"✅ egress allow-list: "+pf.egress_allowlist.map(esc).join(", "):""}<br>${pf.example_com_blocked?"✅ example.com blocked from inside the VM":""}<br>${pf.openai_with_placeholder_status?"✅ OpenAI call with placeholder key → HTTP "+esc(pf.openai_with_placeholder_status):""}</div><div class="mono" style="font-size:13px;margin-top:6px">Agent VM ${$$(S.smol.agentVm.costUsd,4)} · Sites machine ${$$(S.smol.sitesMachine.costUsd,4)}</div>`,"https://smolmachines.com/console/activity")}
+ ${card(PV.traceroot,"traceroot",S.traceroot.role,`<table><thead><tr><th scope="col">Trace</th><th scope="col">Spans</th><th scope="col">Tokens</th><th scope="col">Cost</th></tr></thead><tbody>${(S.traceroot.recentTraces||[]).slice(0,8).map(x=>`<tr><td><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)} ${esc(x.startedAt.slice(11,19))}</a></td><td class="n">${x.spans}</td><td class="n">${fmt(x.inputTokens)}</td><td class="n">${$$(x.costUsd)}</td></tr>`).join("")}</tbody></table>`,"https://app.traceroot.ai/projects/7e3cb6ab-306c-4232-ac51-1c7ba547afc5/traces?date_filter=1d")}
+ ${S.claude?card("var(--cl)","Claude Code",S.claude.role,`<div class="mono" style="font-size:13px">${esc(S.claude.plan)}<br>${fmt(S.claude.session_context_tokens)} session context tokens<br>${S.claude.five_hour_window_used_pct}% of 5-hour window · ${S.claude.weekly_used_pct}% weekly</div><p class="fine">${esc(S.claude.basis)} · ${esc(S.claude.measured_at)}</p>`,"https://claude.ai/settings/usage"):""}</div>`}
+function tEvals(X,el){const e=D.evals;if(!e){el.innerHTML="";return}const labs=[...new Set(e.suites.map(s=>s.label))];const col={trusted:"var(--ok)",done:"var(--warn)",fail:"var(--bad)"};
+ el.innerHTML=`<div class="filters">${e.suites.map(s=>`<div class="card" style="padding:8px 12px;text-align:center"><div class="fine">${esc(s.label)}</div><div class="mono" style="font-size:20px;font-weight:700">${s.trusted}/${s.n}</div><div class="fine">trusted</div></div>`).join("")}</div>
+ <div style="overflow:auto"><table><thead><tr><th scope="col">Scenario</th>${labs.map(l=>`<th scope="col">${esc(l)}</th>`).join("")}</tr></thead><tbody>${e.matrix.map(m=>`<tr><th scope="row" style="color:var(--t0)">${esc(m.scenario)}</th>${labs.map(l=>{const r=m.results[l],mt=(m.metrics||{})[l]||{};return `<td>${r?`<span class="pv" style="background:${col[r]}"></span>${r}<div class="fine">${mt.steps??""} steps · ${mt.costUsd!=null?$$(mt.costUsd,3):""}${mt.regretUsd?" · regret "+$$(mt.regretUsd):""}</div>${(m.failedChecks||{})[l]?`<div class="bad fine">${m.failedChecks[l].map(esc).join(", ")}</div>`:""}`:""}</td>`}).join("")}</tr>`).join("")}</tbody></table></div>
+ ${SC?`<details style="margin-top:10px"><summary style="cursor:pointer">How the scores work</summary><p><b>Trusted</b> = ${esc(SC.trusted)}</p><table><tbody>${SC.checks.map(c=>`<tr><td class="mono">${esc(c.id)}</td><td>${esc(c.what)}</td></tr>`).join("")}</tbody></table><p class="fine">Judge: ${esc(SC.judge.model)} · ${esc(SC.judge.rubric.join(", "))}</p><ol>${SC.verifierFixes.map(v=>`<li>${esc(v)}</li>`).join("")}</ol></details>`:""}
+ <details style="margin-top:10px"><summary style="cursor:pointer">Lessons learned from traces (${(D.lessons||[]).length})</summary>${(D.lessons||[]).map(l=>`<p>• ${esc(l.text)}</p>`).join("")}</details>`}
+function openDlg(title,html){$("dlgT").textContent=title;$("dlgB").innerHTML=html;$("dlg").showModal()}
+function stepDetail(i,X){const s=X.steps.find(x=>x.i===i),c=X.calls.filter(k=>k.step===i);
+ openDlg(`Step ${i}: ${s.tool}`,`<p>${esc(s.label)}</p><p class="fine">model ${esc(s.model||"–")} · ${esc(s.at)}</p><table><thead><tr><th scope="col">Provider</th><th scope="col">Operation</th><th scope="col">Tokens</th><th scope="col">Latency</th><th scope="col">Cost</th></tr></thead><tbody>${c.map(k=>`<tr><td>${k.provider}</td><td>${esc(k.operation)}</td><td class="n">${k.tokens?fmt(k.tokens.input)+" / "+fmt(k.tokens.output):""}</td><td class="n">${ms(k.durationMs)}</td><td class="n">${Number(k.costUsd).toFixed(6)}</td></tr>`).join("")||'<tr><td colspan="5" class="fine">No API calls recorded for this step.</td></tr>'}</tbody></table>`)}
+function detail(k,X){
+ const go=(tab,t)=>`<p><button class="btn" data-go="${tab}">Open the ${t} view</button></p>`;
+ const prov=Object.entries(X.bp).map(([p,v])=>`<tr><td><span class="pv" style="background:${PV[p]}"></span>${p}</td><td class="n">${$$(v.costUsd,5)}</td><td class="n">${v.calls||0}</td><td class="fine">${esc(v.basis)}</td></tr>`).join("");
+ const H={spend:["Spend vs trip cap",`<p class="amt" style="font-size:28px">${$$(X.booked)} of ${$$(X.cap,0)}</p><p>${(X.r.bookings||[]).map(b=>esc(b.merchant)+" "+$$(b.totalUsd||b.total)+" · "+esc(b.confirmation||"")).join("<br>")||"Nothing booked in this run yet."}</p>`+go("limits","limits")],
+  cost:["Run cost by provider",`<table><thead><tr><th scope="col">Provider</th><th scope="col">Cost</th><th scope="col">Calls</th><th scope="col">How measured</th></tr></thead><tbody>${prov}</tbody></table>`+go("tokens","tokens & cost")],
+  tokens:["Tokens",`<p class="mono">${fmt(X.tin)} input · ${fmt(X.tout)} output across ${X.oa.length} model calls</p>`+go("tokens","tokens & cost")],
+  calls:["API calls",`<table><tbody>${Object.entries(X.calls.reduce((a,c)=>{const k=c.provider+" · "+c.operation.split(" ")[0];a[k]=(a[k]||0)+1;return a},{})).sort((a,b)=>b[1]-a[1]).map(([o,n])=>`<tr><td>${esc(o)}</td><td class="n">${n}</td></tr>`).join("")}</tbody></table>`+go("calls","API calls")],
+  latency:["Latency",`<p>All calls this run: p50 ${ms(pct(X.allLat,50))} · p95 ${ms(pct(X.allLat,95))} · p99 ${ms(pct(X.allLat,99))}</p>`+go("latency","latency")],
+  speed:["Speed",`<p>${X.spm.toFixed(1)} steps/min · ${X.tps.toFixed(0)} model tokens/s · run time ${Math.floor(X.el/60)}m ${Math.round(X.el%60)}s</p>`+go("latency","latency & speed")],
+  guard:["Guard",`<table><tbody>${X.guards.map(g=>`<tr><td>${g.decision}</td><td>${esc(g.rule)}</td><td class="fine">${esc(g.detail)}</td></tr>`).join("")||"<tr><td>No checks yet.</td></tr>"}</tbody></table>`+go("limits","limits & trust")],
+  limits:["Credits & limits","<p>OpenAI credit, Notte session limits, smol machine time, traceroot events and Claude Code plan usage, each with a link to the real console.</p>"+go("limits","limits & trust")]}[k];
+ openDlg(H[0],H[1]);$("dlgB").querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{$("dlg").close();selTab(b.dataset.go);$("tabs").scrollIntoView({behavior:"smooth"});$("t-"+b.dataset.go).focus()})}
+async function j(u){const r=await fetch(u,{cache:"no-store"});if(!r.ok)throw new Error(r.status);return r.json()}
+async function poll(){try{D=await j("/api/dashboard");fails=0;const r=D.currentRun||{};
+  const ns=[r.id,D.agent&&D.agent.status,(r.steps||[]).length,((r.cost||{}).apiCalls||[]).length,(r.quotes||[]).length,D.pendingApproval&&D.pendingApproval.id,(r.bookings||[]).length,!!S,!!SC,D.mascot&&D.mascot.line].join("|");
+  if(ns!==sig&&!$("dlg").open){sig=ns;render()}else if(!$("dlg").open){kpis(derive())}}catch(e){fails++;console.error(e)}
+ $("dot").style.background=fails>2?"var(--bad)":"var(--ok)";$("conn").textContent=fails>2?"offline":"live"}
+async function slow(){try{S=await j("/api/sponsors");SC=await j("/api/scoring");sig=""}catch(e){}}
+$("start").onclick=async()=>{$("start").disabled=true;$("start").textContent="Starting…";try{await fetch("/api/runs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cap:900,scenario:"live"})})}finally{setTimeout(()=>{$("start").disabled=false;$("start").textContent="▶ Start live run"},8000)}};
+poll();slow();setInterval(poll,1500);setInterval(slow,15000);
+</script></body></html>
