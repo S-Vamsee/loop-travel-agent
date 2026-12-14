@@ -30,6 +30,8 @@ MONTHS = {m: i for i, m in enumerate(
 
 FLIGHT_ROW = re.compile(r'<div class="fl">(.*?)(?=<div class="fl">|$)', re.S)
 AIRLINE = re.compile(r'class="air">([^<]*)<')
+TIMES = re.compile(r'class="t">(.*?)<small>', re.S)
+STOPS = re.compile(r'class="st">([^<]*)')
 FARE_LINK = re.compile(r'href="/checkout\?to=(\w+)&flight=([\w]+)&fare=(\w+)">(\w+)<b>\$([\d,.]+)</b>')
 HOTEL_CARD = re.compile(r'<div class="hl">(.*?)(?=<div class="hl">|$)', re.S)
 HOTEL_REF = re.compile(r'href="/stay/(\w+)\?city=')
@@ -119,11 +121,18 @@ class TestWorldSupplier:
         for row in FLIGHT_ROW.findall(html):
             airline = (AIRLINE.search(row) or [None, ""])[1] if AIRLINE.search(row) else ""
             overnight = "overnight" in row.lower()
+            when = TIMES.search(row)
+            legs = STOPS.search(row)
+            detail = " · ".join(x for x in [
+                re.sub(r"\s+", " ", when.group(1)).replace("<sup>+1</sup>", " (+1 day)").strip() if when else "",
+                re.sub(r"\s+", " ", legs.group(1)).strip() if legs else "",
+                "overnight layover" if overnight else "",
+            ] if x)
             for dest, ref, fare, fare_name, price in FARE_LINK.findall(row):
                 out.append(Listing(
                     supplier=self.name, merchant=self.merchant, kind=Kind.FLIGHT, ref=ref,
                     destination=dest, advertised=Money.of(price), variant=fare,
-                    label=f"{airline} {ref} {fare_name}",
+                    label=f"{airline} {ref} · {fare_name}", detail=detail,
                     carry_on_included=(fare == "main"), overnight_layover=overnight,
                 ))
         return tuple(out)
@@ -181,8 +190,8 @@ class TestWorldSupplier:
             carry_on = True
         return Offer(supplier=self.name, merchant=self.merchant, kind=Kind.FLIGHT, ref=listing.ref,
                      destination=listing.destination, total=amount, label=listing.label,
-                     variant=listing.variant, source=self.last_url, carry_on_included=carry_on,
-                     overnight_layover=listing.overnight_layover,
+                     variant=listing.variant, source=self.last_url, detail=listing.detail,
+                     carry_on_included=carry_on, overnight_layover=listing.overnight_layover,
                      extras=extras, declined=declined)
 
     def _quote_stay(self, listing: Listing, brief: Brief) -> Offer:
@@ -204,7 +213,14 @@ class TestWorldSupplier:
                       if on_page else listing.cancel_until)
         return Offer(supplier=self.name, merchant=self.merchant, kind=Kind.STAY, ref=listing.ref,
                      destination=listing.destination, total=Money.of(found.group(1)),
-                     label=f"{listing.label} ({rate})", variant=rate, source=self.last_url,
+                     label=listing.label, variant=rate, source=self.last_url,
+                     detail=" · ".join(x for x in [
+                         "Private room" if listing.private_room else "Shared dorm",
+                         f"{brief.dates.nights} nights",
+                         f"rated {listing.rating}/10" if listing.rating else "",
+                         f"free cancellation until {cancel.day} {cancel:%b}" if cancel
+                         else "non-refundable",
+                     ] if x),
                      private_room=listing.private_room,
                      cancel_until=cancel, rating=listing.rating, safety=listing.safety, extras={})
 

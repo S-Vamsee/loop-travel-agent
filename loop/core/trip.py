@@ -91,6 +91,7 @@ class Offer:
     label: str = ""
     variant: str = ""                    # which fare or rate this quote is for
     source: str = ""                     # the page this total was read from, so any number can be traced back
+    detail: str = ""                     # how a person would describe it: times, stops, room
     # flight facts
     carry_on_included: Optional[bool] = None
     overnight_layover: Optional[bool] = None

@@ -43,6 +43,7 @@ class Listing:
     advertised: Money
     variant: str = ""                    # fare class or rate code, e.g. "main" / "flex"
     label: str = ""
+    detail: str = ""                     # times, stops, room: what a traveller reads
     carry_on_included: Optional[bool] = None
     overnight_layover: Optional[bool] = None
     private_room: Optional[bool] = None

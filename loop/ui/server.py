@@ -129,6 +129,7 @@ class WebApprover:
                 "total": str(hold.total), "remaining": str(hold.remaining),
                 "destination": hold.option.destination,
                 "lines": [{"merchant": o.merchant, "label": o.label or o.ref, "total": str(o.total),
+                           "detail": o.detail, "kind": o.kind.value,
                            "source": o.source, "page": RUN.seen.get(o.source),
                            "declined": dict(o.declined)}
                           for o in hold.option.offers],
@@ -207,8 +208,17 @@ def _work(brief: Brief, thrifty: bool) -> None:
         outcome = agent.run(brief, OWNER)
         with RUN.lock:
             RUN.outcome = {
+                "destination": outcome.chosen.destination if outcome.chosen else "",
                 "booked": [{"merchant": b.merchant, "ref": b.ref, "confirmation": b.confirmation,
-                            "charged": str(b.charged)} for b in outcome.booked],
+                            "charged": str(b.charged),
+                            "label": next((o.label for o in (outcome.chosen.offers if outcome.chosen else ())
+                                           if o.merchant == b.merchant), b.ref),
+                            "detail": next((o.detail for o in (outcome.chosen.offers if outcome.chosen else ())
+                                            if o.merchant == b.merchant), ""),
+                            "kind": next((o.kind.value for o in (outcome.chosen.offers if outcome.chosen else ())
+                                          if o.merchant == b.merchant), "")}
+                           for b in outcome.booked],
+                "under_cap": str(brief.cap - outcome.spent),
                 "spent": str(outcome.spent), "report": outcome.report,
                 "stopped_because": outcome.stopped_because,
                 "quoted": outcome.quoted, "compared": outcome.considered,
