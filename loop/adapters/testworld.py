@@ -86,13 +86,20 @@ class TestWorldSupplier:
     # -- plumbing -------------------------------------------------------------
     def _fetch(self, method: str, path: str, **kw) -> str:
         started = time.perf_counter()
-        r = self.http.request(method, f"{self.base}{path}", timeout=self.timeout, **kw)
+        url = f"{self.base}{path}"
+        try:
+            r = self.http.request(method, url, timeout=self.timeout, **kw)
+        except requests.RequestException as e:
+            # A site that is down, slow or gone is the supplier's failure, not a crash of ours:
+            # the port has one error type for that, and everything above us already handles it.
+            raise SupplierError(f"{self.merchant} did not answer ({type(e).__name__})") from e
         self.last_url = r.url
         if self.on_request:
             self.on_request({"merchant": self.merchant, "method": method, "url": r.url,
                              "ms": round((time.perf_counter() - started) * 1000),
                              "status": r.status_code, "html": r.text})
-        r.raise_for_status()
+        if r.status_code >= 400:
+            raise SupplierError(f"{self.merchant} answered {r.status_code} for {path}")
         return self._checked(r.text)
 
     def _get(self, path: str, **params) -> str:

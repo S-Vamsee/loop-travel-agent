@@ -10,10 +10,15 @@ so the approval on screen is the real one: the thread is genuinely waiting for i
 """
 from __future__ import annotations
 
+import atexit
 import json
+import os
 import pathlib
 import re
 import secrets
+import socket
+import subprocess
+import sys
 import threading
 import time
 from datetime import date
@@ -154,6 +159,66 @@ class WebApprover:
 
 RUNTIME = ROOT / ".runtime.json"
 
+# --------------------------------------------------------------- where the sites live
+# The console used to read .runtime.json and talk to the cloud machine from the hackathon.
+# Those machines expire, and when the one holding the sites went away every run died with a
+# raw 404 from deep inside the adapter. So: use the deployed sites while they are actually
+# answering, and otherwise start the same two sites locally, exactly as the test suite does.
+_SITES: dict[str, str] = {}
+_SITES_LOCK = threading.Lock()
+_SITE_PROCS: list[subprocess.Popen] = []
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _answering(url: str, seconds: float = 4) -> bool:
+    try:
+        return requests.get(url + "/", timeout=seconds).status_code < 400
+    except Exception:
+        return False
+
+
+def _start_local_sites() -> dict[str, str]:
+    token = secrets.token_urlsafe(12)
+    urls: dict[str, str] = {"admin_token": token, "where": "local"}
+    for site in ("flights", "stays"):
+        port = _free_port()
+        env = {**os.environ, "SITE": site, "PORT": str(port), "HOST": "127.0.0.1",
+               "ADMIN_TOKEN": token}
+        _SITE_PROCS.append(subprocess.Popen([sys.executable, "sites.py"], cwd=ROOT, env=env,
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        urls[site] = f"http://127.0.0.1:{port}"
+    for _ in range(50):
+        if all(_answering(urls[s], 2) for s in ("flights", "stays")):
+            return urls
+        time.sleep(0.5)
+    raise RuntimeError("the test sites would not start on this machine")
+
+
+@atexit.register
+def _stop_local_sites() -> None:
+    for p in _SITE_PROCS:
+        p.terminate()
+
+
+def _sites() -> dict[str, str]:
+    """The two sites this run will read, started here if nothing is already serving them."""
+    with _SITES_LOCK:
+        if _SITES and _answering(_SITES["flights"], 2):
+            return _SITES
+        _SITES.clear()
+        if RUNTIME.exists():
+            rt = json.loads(RUNTIME.read_text())
+            if rt.get("flights") and _answering(rt["flights"]):
+                _SITES.update({**rt, "where": "deployed"})
+                return _SITES
+        _SITES.update(_start_local_sites())
+        return _SITES
+
 
 def _viewable(url: str, rt: dict) -> str:
     """smol moves browsers to a second host, so the page a person can open is not the one we fetched."""
@@ -166,9 +231,7 @@ def _viewable(url: str, rt: dict) -> str:
 
 
 def _suppliers():
-    if not RUNTIME.exists():
-        raise RuntimeError("no .runtime.json: deploy the test sites first (python deploy.py)")
-    rt = json.loads(RUNTIME.read_text())
+    rt = _sites()
 
     def saw(page: dict) -> None:
         html = page.pop("html", "")
@@ -190,7 +253,7 @@ def _suppliers():
 
 def _clean_slate() -> None:
     """Start each demo with empty ledgers, so My trips shows this run and not the last five."""
-    rt = json.loads(RUNTIME.read_text())
+    rt = _sites()
     for site in ("flights", "stays"):
         try:
             requests.post(f"{rt[site]}/reset", params={"scenario": "base"},

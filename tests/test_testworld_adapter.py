@@ -127,3 +127,46 @@ def _any_flight():
     from loop.core.trip import Offer
     return Offer(supplier="t", merchant="SkyHarbor", kind=Kind.FLIGHT, ref="SH240", destination="SAN",
                  total=Money.of("164"), carry_on_included=True, overnight_layover=False)
+
+
+# --------------------------------------------------------------- when a site is not there
+# The cloud machine holding these sites expired overnight and a run died with a raw
+# "HTTPError: 404 ... /search?to=LAX". A site being gone is a supplier failure, and the port
+# has one error type for exactly that, so the agent above can say it in a sentence.
+
+def test_a_site_that_is_gone_is_a_supplier_error_not_a_crash():
+    from loop.ports.supplier import SupplierError
+    import socket
+    with socket.socket() as s:                       # a port with nothing listening on it
+        s.bind(("127.0.0.1", 0))
+        dead = s.getsockname()[1]
+    f = testworld.flights(f"http://127.0.0.1:{dead}", timeout=2)
+    with pytest.raises(SupplierError) as e:
+        f.search(a_brief(), "SAN")
+    assert "SkyHarbor" in str(e.value)
+
+
+def test_a_site_answering_404_is_a_supplier_error(sites):
+    from loop.ports.supplier import SupplierError
+    f = testworld.flights(sites["flights"] + "/gone-for-good")
+    with pytest.raises(SupplierError) as e:
+        f.search(a_brief(), "SAN")
+    assert "404" in str(e.value)
+
+
+def test_the_agent_reports_a_missing_site_in_plain_words():
+    """No traceback on the traveller's screen: a reason, and nothing booked."""
+    import socket
+    from loop.agent.runner import Agent
+    from loop.adapters.thinking import AlwaysApprove, QuoteEverything
+    from loop.core.traveller import Traveller
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        dead = s.getsockname()[1]
+    gone = f"http://127.0.0.1:{dead}"
+    agent = Agent(testworld.flights(gone, timeout=2), testworld.stays(gone, timeout=2),
+                  QuoteEverything(), AlwaysApprove())
+    out = agent.run(a_brief(), Traveller(first_name="Test", last_name="Traveller", email="t@example.com"))
+    assert not out.succeeded and not out.booked
+    assert "site" in out.stopped_because and "SkyHarbor" in out.stopped_because
+    assert "Traceback" not in out.report and "HTTPError" not in out.report
