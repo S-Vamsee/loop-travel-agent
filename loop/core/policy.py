@@ -288,7 +288,19 @@ def qualifying(options: tuple[TripOption, ...], brief: Brief, now: float = 0.0) 
 
 
 def near_ties(chosen: TripOption, others: tuple[TripOption, ...], within: Money) -> tuple[TripOption, ...]:
-    """Close alternatives the owner should see rather than have decided silently."""
-    return tuple(o for o in others
-                 if o.destination != chosen.destination
-                 and abs(o.total.cents - chosen.total.cents) <= within.cents)
+    """Close alternatives the owner should see rather than have decided silently.
+
+    One per city, the best of them. Six cities produce several near-tied trips in the same
+    place, and "Portland $687, Portland $693, Portland $695" is noise pretending to be a
+    choice: the owner is deciding between cities, not between three rooms in one of them.
+    """
+    best: dict[str, TripOption] = {}
+    for o in others:
+        if o.destination == chosen.destination:
+            continue
+        if abs(o.total.cents - chosen.total.cents) > within.cents:
+            continue
+        held = best.get(o.destination)
+        if held is None or o.total.cents < held.total.cents:
+            best[o.destination] = o
+    return tuple(sorted(best.values(), key=lambda o: o.total.cents))

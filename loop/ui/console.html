@@ -99,12 +99,7 @@ pre{white-space:pre-wrap;background:var(--p2);border-radius:10px;padding:11px;fo
     <div class="panel">
       <h2>Your trip</h2>
       <fieldset><legend>Where, and what each is worth</legend>
-        <label class="row"><input type="checkbox" name="city" value="LAX" checked> Los Angeles
-          <input type="number" class="cap" data-c="LAX" min="100" max="5000" placeholder="any" aria-label="Los Angeles budget"></label>
-        <label class="row"><input type="checkbox" name="city" value="SAN" checked> San Diego
-          <input type="number" class="cap" data-c="SAN" min="100" max="5000" placeholder="any" aria-label="San Diego budget"></label>
-        <label class="row"><input type="checkbox" name="city" value="SMF" checked> Sacramento
-          <input type="number" class="cap" data-c="SMF" min="100" max="5000" placeholder="any" aria-label="Sacramento budget"></label>
+        <div id="cities" class="fine">Loading the search area\u2026</div>
       </fieldset>
       <fieldset><legend>Most you will spend</legend>
         <input type="range" id="capR" min="300" max="1500" step="10" value="900">
@@ -190,7 +185,15 @@ pre{white-space:pre-wrap;background:var(--p2);border-radius:10px;padding:11px;fo
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const OT=(document.querySelector("meta[name=owner-token]")||{}).content||"";
-const CITY={LAX:"Los Angeles",SAN:"San Diego",SMF:"Sacramento"};
+let CITY={};
+async function loadCities(){
+  const r=await fetch("/api/cities",{headers:{"X-Owner-Token":OT}});
+  const got=await r.json();
+  CITY={};for(const c in got)CITY[c]=got[c].split(",")[0];
+  $("cities").innerHTML=Object.keys(got).map(c=>
+    `<label class="row"><input type="checkbox" name="city" value="${c}" checked> ${CITY[c]}
+      <input type="number" class="cap" data-c="${c}" min="100" max="5000" placeholder="any" aria-label="${CITY[c]} budget"></label>`).join("");
+}
 const BRAIN={"quote-everything":"opened every result","cheapest-few":"opened the cheapest few","model":"the model chose"};
 function brainTokens(s){const b=s.brain||{};return b.tokens?b.tokens.toLocaleString():"none";}
 function brainLine(s){const b=s.brain||{};
@@ -396,5 +399,5 @@ async function poll(){
     if(sig!==last){last=sig;draw(s)}else{$("clock").textContent=s.elapsed?s.elapsed+"s":""}}
   catch(e){$("status").textContent="console offline";$("status").style.color="var(--bad)"}
 }
-setInterval(poll,700);poll();
+loadCities();setInterval(poll,700);poll();
 </script></body></html>

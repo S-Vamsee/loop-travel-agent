@@ -154,6 +154,21 @@ def traveler_from_form(required, optional):
 
 
 POSTERS = {
+    "LAS": ("Las Vegas", "#2b1b4a", "#c026a8", """<rect x="0" y="125" width="1200" height="35" fill="#1a1030"/>
+<g fill="#1a1030"><rect x="120" y="35" width="60" height="95"/><rect x="220" y="60" width="44" height="70"/><rect x="300" y="20" width="36" height="110"/>
+<rect x="900" y="45" width="70" height="85"/><rect x="1010" y="70" width="40" height="60"/></g>
+<g fill="#ffe66d"><circle cx="150" cy="25" r="9"/><circle cx="318" cy="12" r="7"/><circle cx="935" cy="34" r="8"/></g>
+<g fill="#fff" opacity=".75"><rect x="132" y="55" width="36" height="5"/><rect x="132" y="72" width="36" height="5"/><rect x="912" y="64" width="46" height="5"/></g>"""),
+    "PHX": ("Phoenix", "#ffd08a", "#e2653c", """<circle cx="980" cy="52" r="48" fill="#fff0c2"/><rect x="0" y="126" width="1200" height="34" fill="#8a4a2b"/>
+<g fill="#2f6b43"><rect x="240" y="55" width="22" height="75" rx="10"/><rect x="206" y="78" width="18" height="30" rx="9"/><rect x="278" y="68" width="18" height="40" rx="9"/>
+<rect x="206" y="78" width="56" height="16" rx="8"/><rect x="246" y="68" width="50" height="16" rx="8"/>
+<rect x="760" y="80" width="16" height="50" rx="8"/><rect x="736" y="96" width="14" height="22" rx="7"/><rect x="736" y="96" width="38" height="12" rx="6"/></g>
+<path d="M420 130 L520 72 L560 100 L640 48 L760 130z" fill="#a05a33" opacity=".8"/>"""),
+    "PDX": ("Portland", "#9fd3c7", "#2f6f7e", """<rect x="0" y="128" width="1200" height="32" fill="#1f4a53"/>
+<path d="M820 128 L930 36 L1040 128z" fill="#e8f3f1"/><path d="M880 82 L930 36 L980 82 L930 64z" fill="#fff"/>
+<g fill="#235c4a"><path d="M160 130 L200 50 L240 130z"/><path d="M230 130 L265 66 L300 130z"/><path d="M300 130 L345 44 L390 130z"/>
+<path d="M395 130 L428 72 L461 130z"/><path d="M470 130 L512 56 L554 130z"/></g>
+<g stroke="#dff1ec" stroke-width="3" opacity=".55"><path d="M90 30 L78 70"/><path d="M620 24 L608 64"/><path d="M700 40 L688 80"/><path d="M1130 28 L1118 68"/></g>"""),
     "SFO": ("San Francisco", "#ffb86b", "#ff7a59", """<rect x="0" y="110" width="1200" height="50" fill="#2b6cb0"/>
 <rect x="250" y="20" width="18" height="120" fill="#c0392b"/><rect x="760" y="20" width="18" height="120" fill="#c0392b"/>
 <rect x="150" y="92" width="900" height="8" fill="#c0392b"/><path d="M60 95 Q259 -10 259 25 Q510 120 769 25 Q769 -10 1140 95" stroke="#c0392b" stroke-width="5" fill="none"/>

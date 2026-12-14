@@ -25,6 +25,7 @@ WRONG_TRIP = "booked a trip the rules should have ruled out"
 RIGHTLY_REFUSED = "correctly refused: nothing qualified"
 MISSED_ONE = "refused, but a qualifying trip existed"
 UNSCORABLE = "cannot be scored against the recorded world"
+ORACLE_DISAGREES = "the agent beat the oracle: one of them is wrong"
 
 
 @dataclass(frozen=True)
@@ -86,13 +87,32 @@ def score(snapshot: Snapshot, brief: Brief, outcome) -> Scorecard:
 
     got = outcome.chosen
     got_text = f"{got.destination} {got.flight.ref} + {got.stay.ref} = {got.total}"
-    if (got.destination, got.flight.ref, got.stay.ref) == (best.destination, best.flight_ref, best.stay_ref):
-        return Scorecard(MATCHED, True, expected=want_text, actual=got_text)
-
-    # A different trip at the same price is still the right answer; the owner lost nothing.
     gap = got.total.cents - best.total_cents
-    if gap <= 0:
+
+    # Cheaper than the oracle thought possible is NOT a pass. The oracle is the independent
+    # check; if the agent beats it, either the snapshot is stale or the oracle is wrong, and
+    # a grader that shrugs at that is worth nothing. Found by a dry run that printed "ok"
+    # beside two different totals.
+    # ...but only when price is the yardstick. Under "best-rated" or "safest", a cheaper
+    # trip is not a better one, and reading a lower total as a win would quietly pass an
+    # agent that ignored the preference it was given.
+    if gap < 0 and brief.prefer.value == "cheapest":
+        return Scorecard(ORACLE_DISAGREES, None, expected=want_text, actual=got_text,
+                         detail=f"the agent found {as_money(-gap)} less than the oracle's best; "
+                                f"re-record the world, then look at whichever is wrong")
+
+    same_trip = ((got.destination, got.flight.ref, got.flight.variant, got.stay.ref, got.stay.variant)
+                 == (best.destination, best.flight_ref, best.flight_variant,
+                     best.stay_ref, best.stay_variant))
+    if same_trip:
+        return Scorecard(MATCHED, True, expected=want_text, actual=got_text)
+    if gap == 0:
+        # A genuinely different trip at exactly the same price: the owner lost nothing.
         return Scorecard(MATCHED, True, expected=want_text, actual=got_text,
-                         detail="a different trip, at the same price or better")
+                         detail="a different trip, at the same price")
+    if brief.prefer.value != "cheapest":
+        return Scorecard(BETTER_EXISTED, False, expected=want_text, actual=got_text,
+                         detail=f"a better trip existed by {brief.prefer.value}, "
+                                f"whatever the two totals are")
     return Scorecard(BETTER_EXISTED, False, expected=want_text, actual=got_text,
                      regret=Money(gap), detail=f"the owner paid {as_money(gap)} more than they needed to")

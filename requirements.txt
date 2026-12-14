@@ -1,0 +1,8 @@
+# What Loop needs to run and to test itself.
+flask>=3.0
+requests>=2.31
+pytest>=8.0
+
+# Only for the optional pieces:
+python-dotenv>=1.0     # reads OPENAI_API_KEY / DUFFEL_TOKEN out of .env
+openai>=1.40           # the model brain (python -m loop.eval.dryrun --brain model)

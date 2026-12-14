@@ -61,3 +61,17 @@ def test_close_alternatives_are_surfaced_not_decided():
 def test_a_non_refundable_stay_never_qualifies():
     risky = a_trip("SAN", a_flight(dest="SAN"), a_stay(dest="SAN", cancel_until=None, total="400"))
     assert qualifying((risky,), _brief(), now=NOW) == ()
+
+
+def test_one_alternative_per_city_and_the_best_of_them():
+    """Six cities meant the same city appeared three times. A list is not a choice."""
+    from loop.core.policy import near_ties
+    chosen = a_trip("SAN")
+    others = (a_trip("SAN"),
+              a_trip("PDX", stay=a_stay(total="523", dest="PDX", ref="rosequarter")),
+              a_trip("PDX", stay=a_stay(total="529", dest="PDX", ref="forestpark")),
+              a_trip("PDX", stay=a_stay(total="531", dest="PDX", ref="pearlloft")),
+              a_trip("SMF", stay=a_stay(total="524.84", dest="SMF", ref="capitol")))
+    near = near_ties(chosen, others, Money.of("40"))
+    assert [o.destination for o in near] == ["PDX", "SMF"], "one per city, cheapest first"
+    assert near[0].stay.ref == "rosequarter", "and the best one in that city"

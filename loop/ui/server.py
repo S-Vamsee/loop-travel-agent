@@ -43,6 +43,9 @@ from ..eval.snapshot import Snapshot
 
 HERE = pathlib.Path(__file__).parent
 ROOT = HERE.parent.parent
+import sys
+sys.path.insert(0, str(ROOT))
+from world import CITIES          # noqa: E402  the search area, named in one place only
 # The model key lives in a file, never in this code and never in a log. Loading it here
 # keeps the adapter itself free of any idea where secrets are kept.
 try:
@@ -365,6 +368,13 @@ MASCOT = {"idle": ("idle", "Ready when you are."),
           "error": ("fail", "Something went wrong.")}
 
 
+@app.get("/api/cities")
+def cities():
+    """Where Loop can look. The page builds its own list from this, so adding a city is
+    a change to the world and nothing else."""
+    return jsonify({code: name for code, name in CITIES.items()})
+
+
 @app.get("/api/mascot")
 def mascot():
     """What Loop is feeling, for the 3D widget."""
@@ -430,7 +440,7 @@ def start():
     if RUN.status in ("working", "waiting for you"):
         return jsonify(error="a run is already going"), 409
     body = request.get_json(force=True, silent=True) or {}
-    cities = tuple(c for c in body.get("cities", ["LAX", "SAN", "SMF"]) if c in ("LAX", "SAN", "SMF"))
+    cities = tuple(c for c in body.get("cities", list(CITIES)) if c in CITIES)
     if not cities:
         return jsonify(error="pick at least one city"), 400
     caps = {c: Money.of(str(v)) for c, v in (body.get("cityCaps") or {}).items()

@@ -90,8 +90,13 @@ def record(flights_supplier, stays_supplier, brief: Brief, destinations: Sequenc
     # Quote each room both ways. A snapshot holding only the rate this brief happened to want
     # cannot answer a question about a different brief, and the oracle would miss an option
     # without ever saying so.
-    both_ways = (brief, dataclasses.replace(brief, refundable_stay=not brief.refundable_stay))
-    plans = ((flights_supplier, (brief,)), (stays_supplier, both_ways))
+    # The same is true of flights and the carry-on: quoting a Basic fare under a brief that
+    # demands a bag records the fare *with* the bag fee added, and a brief that does not
+    # demand one could then never be answered. Found by a dry run where the agent beat the
+    # oracle by $55: the agent was right.
+    both_rates = (brief, dataclasses.replace(brief, refundable_stay=not brief.refundable_stay))
+    both_bags = (brief, dataclasses.replace(brief, carry_on=not brief.carry_on))
+    plans = ((flights_supplier, both_bags), (stays_supplier, both_rates))
 
     out: dict[str, list[Item]] = {}
     for destination in destinations:
@@ -100,7 +105,9 @@ def record(flights_supplier, stays_supplier, brief: Brief, destinations: Sequenc
             for b in briefs:
                 for listing in supplier.search(b, destination):
                     offer = supplier.quote(listing, b)
-                    items[(offer.kind.value, offer.ref, offer.variant)] = Item(
+                    key = (offer.kind.value, offer.ref, offer.variant,
+                           tuple(sorted(offer.extras)))
+                    items[key] = Item(
                         kind=offer.kind.value, ref=offer.ref, variant=offer.variant,
                         label=offer.label, advertised_cents=listing.advertised.cents,
                         total_cents=offer.total.cents,

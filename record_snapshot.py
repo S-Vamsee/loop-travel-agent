@@ -34,7 +34,7 @@ def main():
                     break
                 except Exception:
                     time.sleep(0.5)
-        brief = Brief(origin="SFO", destinations=("LAX", "SAN", "SMF"),
+        brief = Brief(origin="SFO", destinations=("LAX", "SAN", "SMF", "LAS", "PHX", "PDX"),
                       dates=DateRange(date(2027, 3, 12), date(2027, 3, 15)),
                       cap=Money.of("900"), allowed_merchants=frozenset({"SkyHarbor", "StayNest"}))
         snap = record(testworld.flights(f"http://127.0.0.1:{ports['flights']}"),
