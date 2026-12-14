@@ -534,7 +534,23 @@ def start_run():
            "--brief-file", str(HERE / "judge_brief.txt")] + (["--city-caps", json.dumps(city_caps)] if city_caps else []) + (["--lessons"] if (HERE / "lessons.md").exists() else [])
     global RUNNER
     if RUNNER is not None and RUNNER.poll() is None:
-        return jsonify(ok=False, error="Loop is already on a trip. Wait for it to finish."), 409
+        if not body.get("replace"):
+            return jsonify(ok=False, busy=True, error="Loop is still on another trip."), 409
+        # Owner chose to replace the trip: deny any held payment (nothing is paid), then wait for that run to end.
+        try:
+            a = json.loads(APPROVALS.read_text())
+            if a.get("id") and a.get("status", "pending") == "pending":
+                a.update(status="denied", scope="deny", by="owner: replaced by a new trip")
+                APPROVALS.write_text(json.dumps(a))
+        except (OSError, ValueError):
+            pass
+        for _ in range(90):
+            if RUNNER.poll() is not None:
+                break
+            time.sleep(1)
+        if RUNNER.poll() is None:
+            RUNNER.kill()  # the old run is still searching: stop it; it cannot pay without an approval anyway
+            time.sleep(2)
     RUNNER = subprocess.Popen(cmd, cwd=HERE, stdout=open(HERE / "smol_run.log", "w", encoding="utf-8"), stderr=subprocess.STDOUT)
     return jsonify(ok=True, started=True)
 

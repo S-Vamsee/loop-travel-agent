@@ -97,15 +97,23 @@ def run(cap, scenario, lessons, auto, brief_file=None, world="base", city_caps="
                 f.write(chunk)
             seen += len(chunk)
             for line in chunk.splitlines():
-                e = json.loads(line)
+                try:
+                    e = json.loads(line)
+                except ValueError:  # a line still being written: the full file is synced next pass
+                    continue
                 if e["kind"] in ("agent_step", "guard_block", "approval_request", "booking", "run_done"):
                     print(f"  [{e['kind']}] {e.get('tool') or e.get('reason') or e.get('merchant') or ''} {e.get('total', '')}")
         cur = m.read_file(f"{VM_DIR}/approvals.json").decode()
-        if cur != vm_appr and json.loads(cur or "{}").get("status") == "pending":
+        def status(txt):
+            try:
+                return json.loads(txt or "{}").get("status")
+            except ValueError:  # file caught mid-write; read again next pass
+                return None
+        if cur != vm_appr and status(cur) == "pending":
             local_approvals.write_text(cur)
             vm_appr = cur
         local = local_approvals.read_text()
-        if json.loads(local or "{}").get("status") in ("approved", "denied") and local != vm_appr:
+        if status(local) in ("approved", "denied") and local != vm_appr:
             m.write_file(f"{VM_DIR}/approvals.json", local)
             vm_appr = local
         if '"kind": "run_done"' in data:

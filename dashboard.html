@@ -367,10 +367,16 @@ const capR=$("cap"),capN=$("capn"),capO=$("capout");capR.oninput=()=>{capN.value
 $("start").onclick=()=>{$("plan").scrollIntoView({behavior:"smooth"});$("go").focus()};
 $("plan").onsubmit=async e=>{e.preventDefault();const cities=[...document.querySelectorAll("input[name=city]:checked")].map(x=>x.value);
  if(!cities.length){$("gonote").textContent="Pick at least one city.";return}
- if(D&&D.agent&&["running","waiting_approval"].includes(D.agent.status)){$("gonote").textContent="Loop is still on a trip. Wait for it to finish.";return}
+ 
  const world=document.querySelector("input[name=world]:checked").value,cap=+capN.value,prefer=document.querySelector("input[name=prefer]:checked").value;
  const cityCaps={};document.querySelectorAll(".ccap").forEach(i=>{if(i.value&&cities.includes(i.dataset.c))cityCaps[i.dataset.c]=+i.value});
  $("go").disabled=true;$("gonote").textContent=`Sending Loop: ${cities.map(c=>c+(cityCaps[c]?" ≤$"+cityCaps[c]:"")).join(", ")} · total $${cap} · by ${prefer} · ${world==="base"?"no curveball":world.replace("_"," ")}. Connecting to the VM (~20 s)…`;
- try{const r=await fetch("/api/runs",{method:"POST",headers:{"Content-Type":"application/json","X-Owner-Token":OT},body:JSON.stringify({cities,cap,world,prefer,cityCaps})});if(!r.ok){const j=await r.json().catch(()=>({}));$("gonote").textContent=j.error||"Could not start the run."}}finally{setTimeout(()=>{$("go").disabled=false},15000)}};
+ const send=async(replace)=>{const r=await fetch("/api/runs",{method:"POST",headers:{"Content-Type":"application/json","X-Owner-Token":OT},body:JSON.stringify({cities,cap,world,prefer,cityCaps,replace})});
+  if(r.ok){$("gonote").textContent="Loop is on your trip. Watch the live browser below.";$("viewer").src="about:blank";sig="";return}
+  const j=await r.json().catch(()=>({}));
+  if(j.busy){$("gonote").innerHTML=`Loop is still on another trip. <button type="button" class="btn" id="replace" style="margin-top:6px">Cancel it and start mine</button><div class="fine">Cancelling denies any held payment. Nothing is paid.</div>`;
+   $("replace").onclick=async()=>{$("replace").disabled=true;$("gonote").textContent="Cancelling the old trip (nothing is paid), then starting yours… up to ~30 s";await send(true)}}
+  else $("gonote").textContent=j.error||"Could not start the run."};
+ try{await send(false)}finally{setTimeout(()=>{$("go").disabled=false},15000)}};
 poll();slow();setInterval(poll,1500);setInterval(slow,15000);
 </script></body></html>
