@@ -45,15 +45,21 @@ class Brain(Protocol):
 
 
 def grounded(text: str, allowed: Sequence[Money]) -> tuple[str, ...]:
-    """Amounts in `text` that were never quoted. A report may only use numbers we saw."""
+    """Amounts in `text` that no quote can account for. A report may only use numbers we saw.
+
+    Honest arithmetic the owner expects has to survive this, or the guard cries wolf and
+    gets switched off. A truthful report says things like "$666.88 in total" (two quotes
+    added), "$233.12 under your cap" (the cap minus that total) and "$21.96 more than
+    Sacramento" (one trip total minus another). So: the quoted amounts, pairwise sums of
+    them, and differences between any two of those.
+    """
     import re
 
-    seen = {m.cents for m in allowed}
-    seen |= {a + b for a in seen for b in seen} | {abs(a - b) for a in seen for b in seen}
-    found = re.findall(r"\$\s?([\d,]+(?:\.\d{1,2})?)", text or "")
+    atoms = {m.cents for m in allowed}
+    totals = atoms | {a + b for a in atoms for b in atoms}
+    seen = totals | {abs(a - b) for a in totals for b in totals}
     out = []
-    for raw in found:
-        cents = Money.of(raw).cents
-        if cents not in seen:
+    for raw in re.findall(r"\$\s?([\d,]+(?:\.\d{1,2})?)", text or ""):
+        if Money.of(raw).cents not in seen:
             out.append(f"${raw}")
     return tuple(out)
