@@ -49,6 +49,22 @@ pre{white-space:pre-wrap;background:var(--p2);border-radius:10px;padding:11px;fo
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px;margin-bottom:12px}
 .kpi{background:var(--p2);border:1px solid var(--ln);border-radius:11px;padding:9px 11px}
 .kpi b{display:block;font:700 19px "JetBrains Mono",Consolas,monospace}
+iframe{width:100%;height:420px;border:0;border-radius:10px;background:#fff;display:block}
+.url{font:600 11.5px monospace;color:var(--cy);word-break:break-all;margin-bottom:7px}
+.pages{max-height:120px;overflow:auto;font:12px monospace;margin-top:8px}
+.pages div{display:flex;gap:10px;padding:2px 0;border-bottom:1px solid #1d2030}
+.pages .ms{margin-left:auto;color:var(--t2)}
+.score{border-width:2px;border-style:solid}
+.score.good{border-color:var(--ok);background:linear-gradient(180deg,#0e2a1e,var(--p1))}
+.score.bad{border-color:var(--bad);background:linear-gradient(180deg,#2a1414,var(--p1))}
+.score.unknown{border-color:var(--ln)}
+.verdict{font:700 20px system-ui;margin-bottom:8px}
+.vs{display:grid;grid-template-columns:90px 1fr;gap:4px 10px;font-size:13px}
+.vs span{color:var(--t2)}
+/* Loop gets its own space: visible the whole time, never over the page it is reading. */
+.me{display:flex;align-items:center;gap:10px;background:var(--p2);border:1px solid var(--ln);border-radius:14px;padding:10px}
+loop-mascot{--loop-size:104px;flex:none;filter:drop-shadow(0 8px 14px #0008)}
+.me .say{font-size:13px;color:var(--t0)}
 </style></head><body>
 <header>
   <div class="logo">LO<span>O</span>P</div>
@@ -87,6 +103,11 @@ pre{white-space:pre-wrap;background:var(--p2);border-radius:10px;padding:11px;fo
       <button class="go" id="go" type="submit">Send Loop</button>
       <div class="fine" id="note" aria-live="polite" style="margin-top:8px">The payment waits for you.</div>
     </div>
+    <div class="panel">
+      <h2>Loop</h2>
+      <div class="me"><loop-mascot src="/api/mascot" aria-hidden="true"></loop-mascot>
+        <div class="say" id="says">Ready when you are.</div></div>
+    </div>
   </form>
 
   <div>
@@ -98,6 +119,27 @@ pre{white-space:pre-wrap;background:var(--p2);border-radius:10px;padding:11px;fo
       <div class="fine" id="holdRem"></div>
       <div class="acts"><button class="yes" id="allow">Allow this payment</button><button class="no" id="deny">Deny</button></div>
       <div class="fine">Bound to this exact amount. If the price moves before it is paid, Loop stops and asks again.</div>
+    </section>
+
+    <section class="panel" aria-label="The page Loop is reading">
+      <h2>The page Loop is on<span class="r fine" id="pageNote"></span></h2>
+      <div class="url" id="pageUrl">Nothing open yet.</div>
+      <div class="fine" style="margin-bottom:6px">This is the page as Loop received it, kept exactly as it arrived.</div>
+      <iframe id="viewer" title="The booking page Loop is reading right now" src="about:blank"></iframe>
+      <div class="pages" id="pageList"></div>
+    </section>
+
+    <section class="panel score unknown" id="scoreCard" hidden aria-label="Score">
+      <h2>Was that the right decision?</h2>
+      <div class="verdict" id="verdict"></div>
+      <div class="vs">
+        <span>Oracle</span><div id="sExpected" class="mono"></div>
+        <span>Loop</span><div id="sActual" class="mono"></div>
+        <span>Cost of being wrong</span><div id="sRegret" class="mono"></div>
+      </div>
+      <div class="fine" id="sDetail" style="margin-top:8px"></div>
+      <div class="fine">Marked by code that shares nothing with the agent: it reads a recorded copy of these
+        pages and works the answer out on its own.</div>
     </section>
 
     <section class="panel" aria-label="Progress">
@@ -123,6 +165,7 @@ pre{white-space:pre-wrap;background:var(--p2);border-radius:10px;padding:11px;fo
     </section>
   </div>
 </main>
+<script defer src="/loop-widget.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -186,12 +229,16 @@ function draw(s){
     .filter(Boolean).reverse().join("")||'<div class="fine">Nothing yet.</div>';
 
   const quotes=E.filter(e=>e.kind==="quoted"), con=E.filter(e=>e.kind==="considered").pop();
+  const n=s.network||{};
   const paid=E.filter(e=>e.kind==="booked"||e.kind==="already_booked");
   $("kpis").innerHTML=
     `<div class="kpi"><span class="fine">Checkout pages read</span><b>${quotes.length}</b></div>`+
     `<div class="kpi"><span class="fine">Trips compared</span><b>${con?con.compared:0}</b></div>`+
     `<div class="kpi"><span class="fine">Allowed by your rules</span><b class="ok">${con?con.qualified:0}</b></div>`+
-    `<div class="kpi"><span class="fine">Paid</span><b>${paid.length}</b></div>`;
+    `<div class="kpi"><span class="fine">Paid</span><b>${paid.length}</b></div>`+
+    `<div class="kpi"><span class="fine">Page loads</span><b>${n.requests||0}</b><span class="fine">${((n.total_ms||0)/1000).toFixed(1)}s of network</span></div>`+
+    `<div class="kpi"><span class="fine">Page speed p50 / p95</span><b>${n.p50_ms||0} / ${n.p95_ms||0}<span style="font-size:12px"> ms</span></b></div>`+
+    `<div class="kpi"><span class="fine">Wall clock</span><b>${s.elapsed||0}s</b><span class="fine">no model yet: no tokens</span></div>`;
   $("counts").textContent=s.elapsed?`${s.elapsed}s elapsed`:"";
 
   const h=s.hold;$("holdCard").hidden=!h;
@@ -220,6 +267,26 @@ function draw(s){
       <td>${r.blocked_by.length?r.blocked_by.map(b=>`<span class="rule">${esc(b)}</span>`).join("")+`<div class="fine">${esc(r.why)}</div>`
         :`<span class="ok">allowed</span>${r.rank===1?' <b class="ok">· chosen</b>':""}${(r.warnings||[]).map(w=>`<div class="warn fine">${esc(w)}</div>`).join("")}`}</td>
     </tr>`).join("")+"</tbody>":'<tbody><tr><td class="fine">Nothing compared yet.</td></tr></tbody>';
+
+  const WHAT={idle:"Ready when you are.",working:"Reading the real checkout pages.",
+    "waiting for you":"I need your go-ahead before I pay.",booked:"Booked. Happy vacation, boss!",
+    "nothing booked":"I did not book anything.",error:"Something went wrong."};
+  $("says").textContent=(s.hold?`${s.hold.total} all in. Approve?`:WHAT[s.status])||"";
+
+  const pg=s.page;
+  if(pg&&$("viewer").dataset.n!==String(pg.n)){$("viewer").dataset.n=String(pg.n);$("viewer").src="/api/page/"+pg.n;}
+  $("pageUrl").textContent=pg?decodeURIComponent(pg.view):"Nothing open yet.";
+  $("pageNote").textContent=pg?`${pg.merchant} · ${pg.ms} ms`:"";
+  $("pageList").innerHTML=(s.pages||[]).slice().reverse().slice(0,14).map(p=>
+    `<div><span class="t">${p.at}s</span>${esc(p.merchant)}<span>${esc(decodeURIComponent(p.url.split("/").pop()).slice(0,54))}</span><span class="ms">${p.ms} ms</span></div>`).join("");
+
+  const sc=s.scorecard;$("scoreCard").hidden=!sc;
+  if(sc){const card=$("scoreCard");
+    card.className="panel score "+(sc.correct===true?"good":sc.correct===false?"bad":"unknown");
+    $("verdict").textContent=(sc.correct===true?"✓ ":sc.correct===false?"✗ ":"? ")+sc.verdict;
+    $("verdict").style.color=sc.correct===true?"var(--ok)":sc.correct===false?"var(--bad)":"var(--t1)";
+    $("sExpected").textContent=sc.expected||"-";$("sActual").textContent=sc.actual||"-";
+    $("sRegret").textContent=sc.regret||"-";$("sDetail").textContent=sc.detail||"";}
 
   const o=s.outcome;$("reportCard").hidden=!o;
   if(o)$("report").textContent=o.report||o.stopped_because||"";

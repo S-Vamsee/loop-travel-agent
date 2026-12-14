@@ -18,7 +18,7 @@ import time
 from datetime import date
 from typing import Any, Optional
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_file
 
 from ..adapters import testworld
 from ..adapters.thinking import CheapestFew, QuoteEverything
@@ -28,6 +28,8 @@ from ..core.traveller import Traveller
 from ..core.trip import Brief, DateRange, Preference
 from ..ports.approval import Approval, Hold
 from ..ports.journal import Journal
+from ..eval.score import score
+from ..eval.snapshot import Snapshot
 
 HERE = pathlib.Path(__file__).parent
 ROOT = HERE.parent.parent
@@ -54,14 +56,30 @@ class Run:
         self.answer: Optional[Approval] = None
         self.answered = threading.Event()
         self.outcome: Optional[dict] = None
+        self.scorecard: Optional[dict] = None
+        self.pages: list[dict] = []
+        self.html: dict[int, str] = {}
         self.started_at = 0.0
         self.brief_line = ""
+        self.brief: Optional[Brief] = None
 
     def snapshot(self) -> dict:
         with self.lock:
+            times = [p["ms"] for p in self.pages]
+            ordered = sorted(times)
             return {"status": self.status, "brief": self.brief_line,
                     "elapsed": round(time.time() - self.started_at, 1) if self.started_at else 0,
-                    "entries": list(self.entries), "hold": self.hold, "outcome": self.outcome}
+                    "entries": list(self.entries), "hold": self.hold, "outcome": self.outcome,
+                    "scorecard": self.scorecard,
+                    "page": self.pages[-1] if self.pages else None,
+                    "pages": self.pages[-40:],
+                    "network": {
+                        "requests": len(times),
+                        "total_ms": sum(times),
+                        "p50_ms": ordered[len(ordered) // 2] if ordered else 0,
+                        "p95_ms": ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))] if ordered else 0,
+                        "slowest_ms": ordered[-1] if ordered else 0,
+                    }}
 
 
 RUN = Run()
@@ -101,12 +119,38 @@ class WebApprover:
         return answer
 
 
+RUNTIME = ROOT / ".runtime.json"
+
+
+def _viewable(url: str, rt: dict) -> str:
+    """smol moves browsers to a second host, so the page a person can open is not the one we fetched."""
+    for site in ("flights", "stays"):
+        api = rt.get(site, "")
+        browser = rt.get(f"{site}_browser") or api
+        if api and url.startswith(api):
+            return browser + url[len(api):]
+    return url
+
+
 def _suppliers():
-    runtime = ROOT / ".runtime.json"
-    if not runtime.exists():
+    if not RUNTIME.exists():
         raise RuntimeError("no .runtime.json: deploy the test sites first (python deploy.py)")
-    rt = json.loads(runtime.read_text())
-    return testworld.flights(rt["flights"]), testworld.stays(rt["stays"])
+    rt = json.loads(RUNTIME.read_text())
+
+    def saw(page: dict) -> None:
+        html = page.pop("html", "")
+        page = {**page, "view": _viewable(page["url"], rt), "at": round(time.time() - RUN.started_at, 2)}
+        with RUN.lock:
+            page["n"] = len(RUN.pages)
+            RUN.pages.append(page)
+            # Keep the page itself, not a link to it: these sites bounce a browser to a second
+            # host that needs a cookie, so a fresh fetch from the console would show nothing.
+            RUN.html[page["n"]] = html
+            for old in [k for k in RUN.html if k < page["n"] - 8]:
+                RUN.html.pop(old, None)
+
+    return (testworld.flights(rt["flights"], on_request=saw),
+            testworld.stays(rt["stays"], on_request=saw))
 
 
 def _work(brief: Brief, thrifty: bool) -> None:
@@ -125,11 +169,68 @@ def _work(brief: Brief, thrifty: bool) -> None:
                 "succeeded": outcome.succeeded,
             }
             RUN.status = "booked" if outcome.succeeded else "nothing booked"
+        card = _score(brief, outcome)
+        with RUN.lock:
+            RUN.scorecard = card
     except Exception as e:                       # the page must show a failure, never hang on one
         with RUN.lock:
             RUN.status = "error"
             RUN.outcome = {"booked": [], "spent": "$0.00", "report": "",
                            "stopped_because": f"{type(e).__name__}: {e}", "succeeded": False}
+
+
+def _score(brief: Brief, outcome) -> dict:
+    """Mark the run against the independent oracle, and say so plainly if it cannot be marked."""
+    fixture = ROOT / "tests" / "fixtures" / "world-snapshot.json"
+    try:
+        card = score(Snapshot.load(fixture), brief, outcome)
+    except Exception as e:
+        return {"verdict": "cannot be scored against the recorded world", "correct": None,
+                "detail": f"{type(e).__name__}: {e}", "expected": "", "actual": "", "regret": "-"}
+    return {"verdict": card.verdict, "correct": card.correct, "expected": card.expected,
+            "actual": card.actual, "regret": card.regret_text, "detail": card.detail}
+
+
+MASCOT = {"idle": ("idle", "Ready when you are."),
+          "working": ("browsing", "Reading the real checkout pages."),
+          "waiting for you": ("asking", "I need your go-ahead to pay."),
+          "booked": ("success", "Happy vacation, boss!"),
+          "nothing booked": ("blocked", "I did not book anything. Here is why."),
+          "error": ("fail", "Something went wrong.")}
+
+
+@app.get("/api/mascot")
+def mascot():
+    """What Loop is feeling, for the 3D widget."""
+    with RUN.lock:
+        state, line = MASCOT.get(RUN.status, ("idle", ""))
+        last = RUN.entries[-1] if RUN.entries else None
+        hold = RUN.hold
+    if hold:
+        line = f"{hold['total']} all in. Approve?"
+    elif last and last["kind"] == "quoted":
+        state, line = "checking", f"Checking the real price of {last.get('ref', 'this one')}."
+    elif last and last["kind"] == "booked":
+        state, line = "paying", f"Paid {last.get('merchant', '')}."
+    return jsonify(mascot={"state": state, "line": line})
+
+
+@app.get("/api/page/<int:n>")
+def page_html(n: int):
+    """The exact HTML Loop read, served back so it can be looked at."""
+    with RUN.lock:
+        html = RUN.html.get(n)
+    if html is None:
+        return "<!doctype html><title>gone</title><body style='font:14px system-ui;padding:20px'>" \
+               "That page is no longer held.</body>", 404
+    safe = html.replace("<head>", "<head><base target='_blank'>"
+                                  "<style>a{pointer-events:none}form{pointer-events:none}</style>", 1)
+    return safe, 200, {"Content-Type": "text/html; charset=utf-8"}
+
+
+@app.get("/loop-widget.js")
+def widget():
+    return send_file(ROOT / "loop-widget.js", mimetype="application/javascript")
 
 
 # --------------------------------------------------------------------------- http

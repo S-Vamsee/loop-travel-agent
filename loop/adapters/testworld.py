@@ -14,6 +14,7 @@ would not:
 from __future__ import annotations
 
 import re
+import time
 from datetime import date
 from typing import Mapping, Optional, Sequence
 
@@ -67,24 +68,33 @@ class TestWorldSupplier:
     """One site, one kind of thing. Build two: one for flights, one for stays."""
 
     def __init__(self, base_url: str, kind: Kind, merchant: str, session: Optional[requests.Session] = None,
-                 timeout: int = 30):
+                 timeout: int = 30, on_request=None):
         self.base = base_url.rstrip("/")
         self.kind = kind
         self.merchant = merchant
         self.name = "testworld"
         self.timeout = timeout
         self.http = session or requests.Session()
+        # Called after every page load with {merchant, method, url, ms, status}. The console uses
+        # it to show the page Loop is on and what the network actually cost.
+        self.on_request = on_request
 
     # -- plumbing -------------------------------------------------------------
-    def _get(self, path: str, **params) -> str:
-        r = self.http.get(f"{self.base}{path}", params=params, timeout=self.timeout)
+    def _fetch(self, method: str, path: str, **kw) -> str:
+        started = time.perf_counter()
+        r = self.http.request(method, f"{self.base}{path}", timeout=self.timeout, **kw)
+        if self.on_request:
+            self.on_request({"merchant": self.merchant, "method": method, "url": r.url,
+                             "ms": round((time.perf_counter() - started) * 1000),
+                             "status": r.status_code, "html": r.text})
         r.raise_for_status()
         return self._checked(r.text)
 
+    def _get(self, path: str, **params) -> str:
+        return self._fetch("GET", path, params=params)
+
     def _post(self, path: str, data: Mapping[str, str]) -> str:
-        r = self.http.post(f"{self.base}{path}", data=data, timeout=self.timeout)
-        r.raise_for_status()
-        return self._checked(r.text)
+        return self._fetch("POST", path, data=data)
 
     @staticmethod
     def _checked(html: str) -> str:
