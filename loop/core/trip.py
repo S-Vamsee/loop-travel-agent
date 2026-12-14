@@ -90,6 +90,7 @@ class Offer:
     total: Money
     label: str = ""
     variant: str = ""                    # which fare or rate this quote is for
+    source: str = ""                     # the page this total was read from, so any number can be traced back
     # flight facts
     carry_on_included: Optional[bool] = None
     overnight_layover: Optional[bool] = None
@@ -98,6 +99,9 @@ class Offer:
     cancel_until: Optional[date] = None
     # both
     extras: Mapping[str, bool] = field(default_factory=dict)
+    # Add-ons the page had already ticked for us, and that we are not paying for. Worth naming:
+    # the price a person sees on screen includes them, and the price we approve does not.
+    declined: Mapping[str, str] = field(default_factory=dict)
     rating: Optional[float] = None
     safety: Optional[float] = None
 

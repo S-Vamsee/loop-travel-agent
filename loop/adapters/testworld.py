@@ -42,6 +42,7 @@ RATE_RADIO = re.compile(r'<input type="radio" name="rate" value="(\w+)"([^>]*)>'
 DATA_TOTAL = re.compile(r'data-total="([\d.]+)"')
 FLIGHT_TOTAL = re.compile(r'id="total">\$([\d,.]+)<')
 CARRY_ON = re.compile(r'name="carry_on" data-p="([\d.]+)"')
+ADDON = re.compile(r'<input type="checkbox" name="(\w+)" data-p="([\d.]+)"([^>]*)>\s*([^<]*)')
 CONFIRMATION = re.compile(r'id="confirmation"[^>]*>([^<]*)<')
 CHARGED = re.compile(r'id="charged"[^>]*>\$?([\d,.]+)<')
 TRIP_ROW = re.compile(r'data-item="([^"]*)" data-conf="([^"]*)" data-total="([^"]*)"')
@@ -78,11 +79,13 @@ class TestWorldSupplier:
         # Called after every page load with {merchant, method, url, ms, status}. The console uses
         # it to show the page Loop is on and what the network actually cost.
         self.on_request = on_request
+        self.last_url = ""
 
     # -- plumbing -------------------------------------------------------------
     def _fetch(self, method: str, path: str, **kw) -> str:
         started = time.perf_counter()
         r = self.http.request(method, f"{self.base}{path}", timeout=self.timeout, **kw)
+        self.last_url = r.url
         if self.on_request:
             self.on_request({"merchant": self.merchant, "method": method, "url": r.url,
                              "ms": round((time.perf_counter() - started) * 1000),
@@ -161,6 +164,14 @@ class TestWorldSupplier:
             raise SupplierError(f"no total on the checkout page for {listing.ref}")
         amount = Money.of(total.group(1))
         extras: dict[str, bool] = {}
+        # The page ticks some add-ons for us. We do not take any the owner did not ask for,
+        # and we write down what we turned away so the screen can explain the difference.
+        declined = {}
+        for name, price, attrs, label in ADDON.findall(html):
+            if name != "carry_on" and "checked" in attrs:
+                # the label reads "TripGuard travel insurance · $39.00"; keep the name, drop the price
+                pretty = (label or "").split("·")[0].strip() or name.replace("_", " ")
+                declined[pretty] = str(Money.of(price))
         bag = CARRY_ON.search(html)
         carry_on = listing.carry_on_included
         if brief.carry_on and not carry_on and bag:
@@ -170,8 +181,9 @@ class TestWorldSupplier:
             carry_on = True
         return Offer(supplier=self.name, merchant=self.merchant, kind=Kind.FLIGHT, ref=listing.ref,
                      destination=listing.destination, total=amount, label=listing.label,
-                     variant=listing.variant, carry_on_included=carry_on, overnight_layover=listing.overnight_layover,
-                     extras=extras)
+                     variant=listing.variant, source=self.last_url, carry_on_included=carry_on,
+                     overnight_layover=listing.overnight_layover,
+                     extras=extras, declined=declined)
 
     def _quote_stay(self, listing: Listing, brief: Brief) -> Offer:
         wanted = self._rate_for(listing, brief)
@@ -192,7 +204,8 @@ class TestWorldSupplier:
                       if on_page else listing.cancel_until)
         return Offer(supplier=self.name, merchant=self.merchant, kind=Kind.STAY, ref=listing.ref,
                      destination=listing.destination, total=Money.of(found.group(1)),
-                     label=f"{listing.label} ({rate})", variant=rate, private_room=listing.private_room,
+                     label=f"{listing.label} ({rate})", variant=rate, source=self.last_url,
+                     private_room=listing.private_room,
                      cancel_until=cancel, rating=listing.rating, safety=listing.safety, extras={})
 
     def _rate_for(self, listing: Listing, brief: Brief) -> str:

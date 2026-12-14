@@ -114,7 +114,8 @@ class Agent:
                     quotes.append(Quoted(supplier, listing, offer))
                     self.journal.record("quoted", merchant=supplier.merchant, ref=listing.ref,
                                         variant=listing.variant, advertised=str(listing.advertised),
-                                        total=str(offer.total))
+                                        total=str(offer.total), source=offer.source,
+                                        declined=dict(offer.declined))
         return quotes
 
     @staticmethod
@@ -145,6 +146,7 @@ class Agent:
                 "stay": option.stay.ref, "stay_label": option.stay.label,
                 "stay_variant": option.stay.variant, "stay_total": str(option.stay.total),
                 "total": str(option.total), "cents": option.total.cents,
+                "declined": {**option.flight.declined, **option.stay.declined},
                 "rating": option.stay.rating, "safety": option.stay.safety,
                 "blocked_by": [f.rule for f in verdict.blocks],
                 "why": verdict.reason,

@@ -59,6 +59,7 @@ class Run:
         self.scorecard: Optional[dict] = None
         self.pages: list[dict] = []
         self.html: dict[int, str] = {}
+        self.seen: dict[str, int] = {}
         self.started_at = 0.0
         self.brief_line = ""
         self.brief: Optional[Brief] = None
@@ -66,12 +67,36 @@ class Run:
     def snapshot(self) -> dict:
         with self.lock:
             times = [p["ms"] for p in self.pages]
+            kinds = [e["kind"] for e in self.entries]
+            searched = {e.get("merchant") for e in self.entries if e["kind"] == "searched"}
+            stages = [
+                ("Read your brief", "run_started" in kinds),
+                ("Searched flights", "SkyHarbor" in searched),
+                ("Searched hotels", "StayNest" in searched),
+                (f"Opened {sum(k == 'quoted' for k in kinds)} checkout pages", "quoted" in kinds),
+                ("Compared every trip against your rules", "considered" in kinds),
+                ("Asked you", "holding_payment" in kinds),
+                ("Paid", "booked" in kinds),
+            ]
+            now = next((i for i, (_, done) in enumerate(stages) if not done), len(stages)) - 1
+            # While the owner is being asked, the screen must show the pages the money is for,
+            # never whatever page happened to be loaded last.
+            if self.hold:
+                focus = [dict(l) for l in self.hold["lines"]]
+            elif self.pages:
+                focus = [{"label": "the page being read now", "total": "",
+                          "page": self.pages[-1]["n"], "source": self.pages[-1]["view"]}]
+            else:
+                focus = []
             ordered = sorted(times)
             return {"status": self.status, "brief": self.brief_line,
                     "elapsed": round(time.time() - self.started_at, 1) if self.started_at else 0,
                     "entries": list(self.entries), "hold": self.hold, "outcome": self.outcome,
                     "scorecard": self.scorecard,
                     "page": self.pages[-1] if self.pages else None,
+                    "stages": [{"what": w, "done": d} for w, d in stages],
+                    "stage_now": now,
+                    "focus": focus,
                     "pages": self.pages[-40:],
                     "network": {
                         "requests": len(times),
@@ -100,7 +125,12 @@ class WebApprover:
             RUN.status = "waiting for you"
             RUN.hold = {
                 "total": str(hold.total), "remaining": str(hold.remaining),
-                "destination": hold.option.destination, "lines": list(hold.lines),
+                "destination": hold.option.destination,
+                "lines": [{"merchant": o.merchant, "label": o.label or o.ref, "total": str(o.total),
+                           "source": o.source, "page": RUN.seen.get(o.source),
+                           "declined": dict(o.declined)}
+                          for o in hold.option.offers],
+                "refused": {k: v for o in hold.option.offers for k, v in o.declined.items()},
                 "alternatives": [{"destination": o.destination, "total": str(o.total),
                                   "difference": str(o.total - hold.total) if o.total > hold.total
                                   else "-" + str(hold.total - o.total)}
@@ -145,9 +175,11 @@ def _suppliers():
             RUN.pages.append(page)
             # Keep the page itself, not a link to it: these sites bounce a browser to a second
             # host that needs a cookie, so a fresh fetch from the console would show nothing.
-            RUN.html[page["n"]] = html
-            for old in [k for k in RUN.html if k < page["n"] - 8]:
-                RUN.html.pop(old, None)
+            # Keep the whole run: a price must stay traceable to its page right up to the
+            # moment it is approved, and the chosen page is rarely the most recent one.
+            if len(RUN.html) < 400:
+                RUN.html[page["n"]] = html
+            RUN.seen[page["url"]] = page["n"]
 
     return (testworld.flights(rt["flights"], on_request=saw),
             testworld.stays(rt["stays"], on_request=saw))

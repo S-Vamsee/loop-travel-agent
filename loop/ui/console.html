@@ -58,6 +58,18 @@ iframe{width:100%;height:420px;border:0;border-radius:10px;background:#fff;displ
 .score.good{border-color:var(--ok);background:linear-gradient(180deg,#0e2a1e,var(--p1))}
 .score.bad{border-color:var(--bad);background:linear-gradient(180deg,#2a1414,var(--p1))}
 .score.unknown{border-color:var(--ln)}
+.stages{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.stg{flex:1;min-width:110px;background:var(--p2);border:1px solid var(--ln);border-radius:10px;padding:8px 10px;font-size:12px}
+.stg.done{border-color:#1f6f53}.stg.done b{color:var(--ok)}
+.stg.now{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn)}
+.stg b{display:block;font:700 11px system-ui;color:var(--t2);margin-bottom:2px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.tb{border:1px solid var(--ln);background:var(--p2);border-radius:9px;padding:6px 11px;cursor:pointer;font:600 12px system-ui;text-align:left}
+.tb[aria-pressed=true]{border-color:var(--cy);background:#0e2838}
+.tb small{display:block;color:var(--t2);font-weight:400}
+.ev{border-left:3px solid var(--cy);padding-left:9px;margin:5px 0;font-size:13px}
+.refused{background:#f8717118;border:1px solid #f8717144;border-radius:9px;padding:8px 10px;margin:8px 0;font-size:12.5px}
+.refused b{color:#fca5a5}.strike{text-decoration:line-through;color:var(--t2)}
 .verdict{font:700 20px system-ui;margin-bottom:8px}
 .vs{display:grid;grid-template-columns:90px 1fr;gap:4px 10px;font-size:13px}
 .vs span{color:var(--t2)}
@@ -122,9 +134,10 @@ loop-mascot{--loop-size:104px;flex:none;filter:drop-shadow(0 8px 14px #0008)}
     </section>
 
     <section class="panel" aria-label="The page Loop is reading">
-      <h2>The page Loop is on<span class="r fine" id="pageNote"></span></h2>
+      <h2 id="pageTitle">The page Loop is on<span class="r fine" id="pageNote"></span></h2>
+      <div class="tabs" id="tabs"></div>
       <div class="url" id="pageUrl">Nothing open yet.</div>
-      <div class="fine" style="margin-bottom:6px">This is the page as Loop received it, kept exactly as it arrived.</div>
+      <div class="fine" style="margin-bottom:6px" id="pageHint">This is the page as Loop received it, kept exactly as it arrived.</div>
       <iframe id="viewer" title="The booking page Loop is reading right now" src="about:blank"></iframe>
       <div class="pages" id="pageList"></div>
     </section>
@@ -144,6 +157,7 @@ loop-mascot{--loop-size:104px;flex:none;filter:drop-shadow(0 8px 14px #0008)}
 
     <section class="panel" aria-label="Progress">
       <h2>What Loop is doing<span class="r" id="counts"></span></h2>
+      <div class="stages" id="stages"></div>
       <div class="kpis" id="kpis"></div>
       <div class="feed" id="feed"><div class="fine">Nothing yet.</div></div>
     </section>
@@ -199,6 +213,7 @@ async function answer(ok){
 }
 $("allow").onclick=()=>answer(true);$("deny").onclick=()=>answer(false);
 
+function holdingTitle(s){return !!s.hold}
 const WORDS={run_started:f=>`Reading your brief: ${f.destinations.join(", ")}, cap ${f.cap}`,
  searched:f=>`Searched ${f.merchant} in ${f.destination} — ${f.found} listings on the page`,
  quoted:f=>`Opened checkout for ${f.ref} ${f.variant||""} — real total ${f.total}` + (f.advertised!==f.total?` (the page advertised ${f.advertised})`:""),
@@ -230,6 +245,12 @@ function draw(s){
 
   const quotes=E.filter(e=>e.kind==="quoted"), con=E.filter(e=>e.kind==="considered").pop();
   const n=s.network||{};
+  $("stages").innerHTML=(s.stages||[]).map((st,i)=>
+    `<div class="stg ${st.done?"done":""} ${i===s.stage_now&&!st.done?"now":""}"><b>${i+1}</b>${esc(st.what)}</div>`).join("");
+  if(holdingTitle(s)){$("pageTitle").firstChild.textContent="The pages your money is for ";
+    $("pageHint").textContent="These are the exact checkout pages the two prices were read from.";}
+  else{$("pageTitle").firstChild.textContent="The page Loop is on ";
+    $("pageHint").textContent="This is the page as Loop received it, kept exactly as it arrived.";}
   const paid=E.filter(e=>e.kind==="booked"||e.kind==="already_booked");
   $("kpis").innerHTML=
     `<div class="kpi"><span class="fine">Checkout pages read</span><b>${quotes.length}</b></div>`+
@@ -243,7 +264,17 @@ function draw(s){
 
   const h=s.hold;$("holdCard").hidden=!h;
   if(h){$("holdAmt").textContent=h.total;
-    $("holdLines").innerHTML=h.lines.map(esc).join("<br>");
+    $("holdLines").innerHTML=h.lines.map(l=>
+      `<div class="ev"><b>${esc(l.total)}</b> &nbsp;${esc(l.merchant)} · ${esc(l.label)}
+       <br><span class="fine">read from <a href="/api/page/${l.page}" target="_blank" rel="noopener">this page</a> ·
+       ${esc((l.source||"").split("/").pop().slice(0,60))}</span>
+       ${Object.entries(l.declined||{}).map(([k,v])=>
+         `<div class="fine">the page had already ticked <span class="strike">${esc(k)} ${esc(v)}</span> — not paying it</div>`).join("")}
+       </div>`).join("")
+      +(Object.keys(h.refused||{}).length?`<div class="refused"><b>Why this is less than the page shows.</b>
+        ${Object.entries(h.refused).map(([k,v])=>`${esc(k)} ${esc(v)}`).join(", ")} ${Object.keys(h.refused).length>1?"were":"was"}
+        already ticked on the checkout page. Loop is not paying for anything you did not ask for, so the
+        total on screen there is higher than the amount you are approving.</div>`:"");
     $("holdAlts").textContent=h.alternatives.length?"Close alternatives: "+h.alternatives.map(a=>`${a.destination} ${a.total} (${a.difference})`).join(" · "):"";
     $("holdRem").textContent=`${h.remaining} would be left under your cap.`;
     $("allow").disabled=$("deny").disabled=false;}
@@ -273,10 +304,19 @@ function draw(s){
     "nothing booked":"I did not book anything.",error:"Something went wrong."};
   $("says").textContent=(s.hold?`${s.hold.total} all in. Approve?`:WHAT[s.status])||"";
 
-  const pg=s.page;
-  if(pg&&$("viewer").dataset.n!==String(pg.n)){$("viewer").dataset.n=String(pg.n);$("viewer").src="/api/page/"+pg.n;}
-  $("pageUrl").textContent=pg?decodeURIComponent(pg.view):"Nothing open yet.";
-  $("pageNote").textContent=pg?`${pg.merchant} · ${pg.ms} ms`:"";
+  const focus=s.focus||[];
+  const holding=!!s.hold;
+  if(holding&&window._tab===undefined)window._tab=0;
+  if(!holding)window._tab=undefined;
+  const pick=holding?(focus[window._tab||0]||focus[0]):focus[0];
+  $("tabs").innerHTML=holding?focus.map((f,i)=>
+    `<button type="button" class="tb" data-i="${i}" aria-pressed="${i===(window._tab||0)}">
+      ${esc(f.label)}<small>${esc(f.total)} · the page this price came from</small></button>`).join(""):"";
+  document.querySelectorAll(".tb").forEach(b=>b.onclick=()=>{window._tab=+b.dataset.i;last="";draw(window._s)});
+  if(pick&&pick.page!=null&&$("viewer").dataset.n!==String(pick.page)){
+    $("viewer").dataset.n=String(pick.page);$("viewer").src="/api/page/"+pick.page;}
+  $("pageUrl").textContent=pick?decodeURIComponent(pick.source||""):"Nothing open yet.";
+  $("pageNote").textContent=holding?"the pages your money is for":(s.page?`${s.page.merchant} · page ${(s.page.n||0)+1} of ${s.network.requests}`:"");
   $("pageList").innerHTML=(s.pages||[]).slice().reverse().slice(0,14).map(p=>
     `<div><span class="t">${p.at}s</span>${esc(p.merchant)}<span>${esc(decodeURIComponent(p.url.split("/").pop()).slice(0,54))}</span><span class="ms">${p.ms} ms</span></div>`).join("");
 
