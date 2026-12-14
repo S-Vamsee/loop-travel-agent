@@ -2,6 +2,8 @@
 approvals file and smol's billing API. Also POST /api/approvals/<id> and POST /api/runs."""
 import dataclasses
 import json
+import secrets
+import claude_usage
 import os
 import statistics
 import subprocess
@@ -22,13 +24,38 @@ _smol = {"at": 0, "cost": None, "seconds": None}
 PROVIDERS = ("openai", "notte", "smol", "traceroot")
 
 
+# --- Owner authentication -------------------------------------------------------------------
+# A fresh secret per backend start. Only pages this server renders (dashboard, test console) carry it,
+# so another website open in the browser cannot approve payments, start runs or revoke rules.
+OWNER_TOKEN = secrets.token_urlsafe(24)
+ACTIONS = ("/api/approvals/", "/api/runs", "/api/standing-rules")
+LOCAL_HOSTS = ("127.0.0.1:8787", "localhost:8787")
+
+
+@app.before_request
+def guard():
+    if request.host not in LOCAL_HOSTS:  # blocks DNS-rebinding tricks
+        return jsonify(error="forbidden host"), 403
+    if request.method in ("POST", "DELETE") and request.path.startswith(ACTIONS):
+        if not secrets.compare_digest(request.headers.get("X-Owner-Token", ""), OWNER_TOKEN):
+            emit_security("owner_auth_denied", path=request.path, origin=request.headers.get("Origin"))
+            return jsonify(error="owner authentication required"), 403
+
+
+def emit_security(kind, **d):
+    with open(EVENTS, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": time.time(), "source": "dashboard", "kind": kind, **d}) + chr(10))
+
+
 @app.after_request
 def cors(r):
-    r.headers["Access-Control-Allow-Origin"] = "*"
-    r.headers["Access-Control-Allow-Headers"] = "Content-Type"
-    r.headers["Access-Control-Allow-Methods"] = "GET,POST,OPTIONS"
-    r.headers["Access-Control-Allow-Private-Network"] = "true"
+    if request.method == "GET" and request.path.startswith("/api/") and not request.path.startswith("/api/standing-rules"):
+        r.headers["Access-Control-Allow-Origin"] = "*"  # read-only data only; never on actions
     return r
+
+
+def with_token(html):
+    return html.replace("</head>", f'<meta name="owner-token" content="{OWNER_TOKEN}"></head>', 1)
 
 
 def iso(ts):
@@ -81,6 +108,23 @@ def ledger_row(c):
     if c.get("units"):
         row["units"] = c["units"]
     return row
+
+
+def pair_reads(evs):
+    """Attach each tool_result (what the agent read) to the agent_step that called it; drop the raw results."""
+    out, open_steps = [], []
+    for e in evs:
+        if e["kind"] == "tool_result":
+            for st in open_steps:
+                if st.get("tool") == e.get("tool") and "_read" not in st:
+                    st["_read"] = e.get("result")
+                    break
+        else:
+            e = dict(e)
+            out.append(e)
+            if e["kind"] == "agent_step":
+                open_steps.append(e)
+    return out
 
 
 def item_name(item, merchant):
@@ -155,6 +199,8 @@ def dashboard():
                        "options": ["once", "always", "deny"],
                        "remainingUsd": a.get("remaining")}
     status = "idle" if not cur else "waiting_approval" if pending else ("succeeded" if any(e["kind"] == "booking" for e in cur) else "failed") if done else "running"
+    if status == "running" and cur and time.time() - cur[-1]["ts"] > 180:
+        status = "stalled"  # no activity for 3 minutes: the run died; never show it as running forever
     mstate, line = MASCOT.get(last["kind"], ("thinking", "Working...")) if last else ("idle", "Ready when you are.")
     narr = next((e.get("narration") for e in reversed(cur) if e["kind"] == "agent_step" and e.get("narration")), None)
     if narr and last and last["kind"] in ("agent_step", "api_call", "quote", "model_call", "notte_session_start"):
@@ -213,7 +259,7 @@ def dashboard():
             "scenario": runs[-1].get("scenario"), "status": status, "startedAt": iso(cur[0]["ts"]),
             "endedAt": iso(cur[-1]["ts"]) if done else None,
             "viewerUrl": next((e.get("viewer_url") for e in cur if e["kind"] == "notte_session_start"), None),
-            "brief": (HERE / "demo_brief.txt").read_text(encoding="utf-8").strip(),
+            "brief": (HERE / ("judge_brief.txt" if (HERE / "judge_brief.txt").exists() else "demo_brief.txt")).read_text(encoding="utf-8").strip(),
             "report": next((e.get("report") for e in cur if e["kind"] == "run_done"), None),
             "bookings": [{"merchant": e["merchant"], "item": e["item"], "totalUsd": e["total"], "confirmation": e["confirmation"]}
                          for e in cur if e["kind"] == "booking"],
@@ -222,8 +268,8 @@ def dashboard():
                        for e in cur if e["kind"] == "quote"],
             "steps": [{"i": n + 1, "at": iso(e["ts"]), "tool": e.get("tool", e["kind"]), "model": e.get("model"),
                        "label": (e.get("narration") or f"{e.get('tool', e['kind'])} {json.dumps(e.get('args', {}))[:90]}") if e["kind"] == "agent_step" else e.get("reason", e["kind"]),
-                       "blocked": e["kind"] == "guard_block", "reason": e.get("reason")}
-                      for n, e in enumerate([x for x in cur if x["kind"] in ("agent_step", "guard_block")])],
+                       "blocked": e["kind"] == "guard_block", "reason": e.get("reason"), "read": e.get("_read")}
+                      for n, e in enumerate(pair_reads([x for x in cur if x["kind"] in ("agent_step", "guard_block", "tool_result")]))],
             "cost": {"apiCalls": [ledger_row(c) for c in calls][::-1], "byProvider": run_cost,
                      "totalUsd": round(sum(v["costUsd"] for v in run_cost.values()), 6)}},
         "pendingApproval": pending,
@@ -349,7 +395,7 @@ def sponsors():
     }
     return jsonify({
         "consoles": consoles,
-        "claude": json.loads((HERE / "claude_usage.json").read_text()) if (HERE / "claude_usage.json").exists() else None,
+        "claude": {**(json.loads((HERE / "claude_usage.json").read_text()) if (HERE / "claude_usage.json").exists() else {}), "tokens": claude_usage.usage()},
         "openai": {"consoleUrl": consoles["openai"],
             "role": "Reasoning: luna for routine steps, terra at checkout and on warning signs, sol for diagnosis and the eval judge",
             "models": [{"model": m, "calls": len(cs), "inputTokens": sum((c.get("tokens") or {}).get("input", 0) for c in cs),
@@ -421,12 +467,12 @@ WATCH_HTML = '<!doctype html><html><head><meta charset="utf-8"><title>Test conso
 
 @app.route("/watch")
 def watch():
-    return (HERE / "watch.html").read_text(encoding="utf-8")
+    return with_token((HERE / "watch.html").read_text(encoding="utf-8"))
 
 
 @app.route("/dashboard")
 def dashboard_page():
-    return (HERE / "dashboard.html").read_text(encoding="utf-8")
+    return with_token((HERE / "dashboard.html").read_text(encoding="utf-8"))
 
 
 @app.route("/loop-widget.js")
@@ -460,13 +506,36 @@ def standing_rules():
     return jsonify(traveler.rules())
 
 
+RUNNER = None
+
+
 @app.route("/api/runs", methods=["POST", "OPTIONS"])
 def start_run():
     if request.method == "OPTIONS":
         return "", 204
     # The demo run executes inside the smol microVM (keys as placeholders, egress allow-list), never on this laptop.
-    cmd = [sys.executable, str(HERE / "smol_run.py"), "run"] + (["--lessons"] if (HERE / "lessons.md").exists() else [])
-    subprocess.Popen(cmd, cwd=HERE, stdout=open(HERE / "smol_run.log", "w"), stderr=subprocess.STDOUT)
+    body = request.get_json(force=True, silent=True) or {}
+    names = {"LAX": "Los Angeles, CA (LAX)", "SAN": "San Diego, CA (SAN)", "SMF": "Sacramento, CA (SMF)"}
+    cities = [c for c in body.get("cities", ["LAX", "SAN", "SMF"]) if c in names] or ["LAX", "SAN", "SMF"]
+    cap = max(100, min(5000, float(body.get("cap", 900))))
+    world = body.get("world", "base") if body.get("world") in ("base", "price_change", "price_spike", "injection", "card_decline") else "base"
+    prefs = {"cheapest": "the cheapest trip", "rating": "the trip whose stay has the best guest rating (break ties on price)",
+             "safety": "the trip whose stay is in the safest area by safety score (break ties on price)"}
+    prefer = body.get("prefer") if body.get("prefer") in prefs else "cheapest"
+    city_caps = {c: max(100, min(5000, float(v))) for c, v in (body.get("cityCaps") or {}).items() if c in cities and v not in (None, "")}
+    compare = "Compare " + ", ".join(names[c] for c in cities) if len(cities) > 1 else "Go to " + names[cities[0]]
+    brief = "\n".join([f"I'm leaving from San Francisco. {compare} for Mar 12-15, 2027 (3 nights).",
+                       f"Total cap ${cap:g} for everything." + ("" if not city_caps else " My budget per city: " + ", ".join(f"{names[c].split(',')[0]} ${v:g}" for c, v in city_caps.items()) + ".")
+                       + f" Pick {prefs[prefer]}. Round-trip flight with one carry-on bag, a private room, refundable stay.",
+                       "No overnight layovers. No extras I didn't ask for. Ask me before booking anything.",
+                       "If no full trip fits the cap, don't book: tell me the cheapest qualifying trip and how much over it is.", ""])
+    (HERE / "judge_brief.txt").write_text(brief, encoding="utf-8")
+    cmd = [sys.executable, str(HERE / "smol_run.py"), "run", "--cap", str(cap), "--scenario", world, "--world", world,
+           "--brief-file", str(HERE / "judge_brief.txt")] + (["--city-caps", json.dumps(city_caps)] if city_caps else []) + (["--lessons"] if (HERE / "lessons.md").exists() else [])
+    global RUNNER
+    if RUNNER is not None and RUNNER.poll() is None:
+        return jsonify(ok=False, error="Loop is already on a trip. Wait for it to finish."), 409
+    RUNNER = subprocess.Popen(cmd, cwd=HERE, stdout=open(HERE / "smol_run.log", "w", encoding="utf-8"), stderr=subprocess.STDOUT)
     return jsonify(ok=True, started=True)
 
 

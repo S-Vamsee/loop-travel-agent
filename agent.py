@@ -198,6 +198,10 @@ class Tools:
             emit("guard_block", rule="brief_rules", reason="; ".join(bad))
             return {"approved": False, "reason": "policy: " + "; ".join(bad)}
         total = round(fq["total"] + sq["total"], 2)
+        city_cap = (getattr(self.brief, "city_caps", None) or {}).get(dest)
+        if city_cap is not None and total > city_cap:
+            emit("guard_block", rule="city_budget", reason=f"${total:.2f} exceeds the owner's ${city_cap:.2f} budget for {dest}")
+            return {"approved": False, "reason": f"policy: ${total:.2f} exceeds the owner's ${city_cap:.2f} budget for {dest}; pick another option or city"}
         budget = policy.budget_check(total, self.brief)
         if not budget["ok"]:
             emit("guard_block", rule="cap", reason=budget["reason"])
@@ -300,7 +304,8 @@ TOOLS = [{"type": "function", "function": {"name": n, "description": d, "paramet
 
 SYSTEM = """You are a careful personal travel agent working in a real browser for your owner, John.
 Use the tools to research every destination in the brief on both sites, then quote real checkout totals
-(fees, taxes and bag fees only appear at checkout). Choose the single cheapest trip that follows every rule.
+(fees, taxes and bag fees only appear at checkout). Choose the trip that best matches the owner's stated preference (if none is stated: the cheapest) among trips that follow every rule
+and fit both the total cap and that city's own budget. Compare stays on rating, safety score and price as the preference requires.
 Never book without approval. If a booking is blocked, read why and act on it (re-quote, ask again, or stop).
 Book StayNest before SkyHarbor. Finish with an honest report.
 Rules for the report: state only prices you saw at checkout (quote results) or exact sums/differences of them; label anything else as an estimate.
@@ -311,7 +316,7 @@ If you are told about a recovery after a crash: trust it, never re-book what is 
 
 def ungrounded_amounts(report, tools, cap):
     """Every $ in the final report must be a checkout-verified quote, a charge, the cap, or an exact sum/difference of those."""
-    seen = {cap} | {q["total"] for q in tools.quotes.values()}
+    seen = {cap} | set((getattr(tools.brief, "city_caps", None) or {}).values()) | {q["total"] for q in tools.quotes.values()}
     sums = {round(a + b, 2) for a in seen for b in seen}
     known = seen | sums | {round(abs(a - b), 2) for a in seen | sums for b in seen | sums}
     amounts = [float(x.replace(",", "")) for x in re.findall(r"\$\s?([\d,]+(?:\.\d{1,2})?)", report)]
@@ -425,7 +430,9 @@ def run(brief_text, brief, lessons, auto_approve, scenario):
                         result = traced_tool(name, getattr(tools, name), args)
                     except Exception as e:  # tool errors go back to the model, not up the stack
                         result = {"error": str(e)[:300]}
-                strong = name in ("quote_flight", "quote_stay", "request_approval", "book") or (
+                # What the agent actually read off the page (shown on the dashboard as "what Loop read")
+                emit("tool_result", tool=name, args=args, result=json.dumps(result, default=str)[:1500])
+                strong =name in ("quote_flight", "quote_stay", "request_approval", "book") or (
                     isinstance(result, dict) and (result.get("violations") or result.get("reason")))
                 messages.append({"role": "tool", "tool_call_id": call.id,
                                  "content": result if isinstance(result, str) else json.dumps(result, default=str)})
@@ -444,9 +451,12 @@ def main():
     p.add_argument("--scenario", default="")
     p.add_argument("--lessons")
     p.add_argument("--auto-approve", action="store_true")
+    p.add_argument("--city-caps", default="", help='JSON, e.g. {"LAX": 1000, "SAN": 700}')
     a = p.parse_args()
     lessons = Path(a.lessons).read_text(encoding="utf-8").strip() if a.lessons and Path(a.lessons).exists() else ""
-    report = run(Path(a.brief_file).read_text(encoding="utf-8"), policy.Brief(cap_usd=a.cap), lessons, a.auto_approve, a.scenario)
+    brief_obj = policy.Brief(cap_usd=a.cap)
+    brief_obj.city_caps = {k: float(v) for k, v in json.loads(a.city_caps).items()} if a.city_caps else {}
+    report = run(Path(a.brief_file).read_text(encoding="utf-8"), brief_obj, lessons, a.auto_approve, a.scenario)
     Path(a.report_file).write_text(report, encoding="utf-8")
     print(report)
     if TRACING:

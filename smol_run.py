@@ -66,21 +66,25 @@ def push_files(m, lessons):
     m.exec(["sh", "-c", f"rm -f {VM_DIR}/standing_rules.json {VM_DIR}/recovery.json"])  # every demo starts with no saved "allow always" rules
 
 
-def run(cap, scenario, lessons, auto):
+def run(cap, scenario, lessons, auto, brief_file=None, world="base", city_caps=""):
     import requests
     rt = json.loads((HERE / ".runtime.json").read_text())
     for site in ("flights", "stays"):
-        requests.post(rt[site] + "/reset", params={"scenario": "base"}, headers={"X-Admin-Token": rt["admin_token"]}, timeout=20).raise_for_status()
+        requests.post(rt[site] + "/reset", params={"scenario": world}, headers={"X-Admin-Token": rt["admin_token"]}, timeout=20).raise_for_status()
     (HERE / "standing_rules.json").unlink(missing_ok=True)
     print("sites reset to a clean state")
     m = machine()
     push_files(m, lessons)
+    if brief_file:  # a judge-built brief from the dashboard replaces the default one
+        m.write_file(f"{VM_DIR}/demo_brief.txt", Path(brief_file).read_text(encoding="utf-8"))
+    print("world:", world, "| brief:", (Path(brief_file) if brief_file else HERE / "demo_brief.txt").read_text(encoding="utf-8").splitlines()[0])
     local_approvals = HERE / "approvals.json"
     local_approvals.write_text("{}")
     args = f"--brief-file demo_brief.txt --report-file report.txt --cap {cap} --scenario {scenario}"
     args += " --lessons lessons.md" if lessons else ""
     args += " --auto-approve" if auto else ""
-    env = {"EVAL_LABEL": os.environ.get("EVAL_LABEL", "live"), "NOTTE_SDK_DISABLE_VERSION_CHECK": "1", "DEMO_PACE": os.environ.get("DEMO_PACE", "2.5")}
+    args += f" --city-caps '{city_caps}'" if city_caps else ""
+    env = {"EVAL_LABEL": os.environ.get("EVAL_LABEL", "live"), "NOTTE_SDK_DISABLE_VERSION_CHECK": "1", "DEMO_PACE": os.environ.get("DEMO_PACE", "1")}
     job = m.start_job(f"cd {VM_DIR} && python agent.py {args}", env=env, timeout=1200)
     print("agent running inside microVM", m.id)
     seen, vm_appr, events = 0, "{}", HERE / "events.jsonl"
@@ -127,5 +131,8 @@ if __name__ == "__main__":
     p.add_argument("--scenario", default="live")
     p.add_argument("--lessons", action="store_true")
     p.add_argument("--auto-approve", action="store_true")
+    p.add_argument("--brief-file")
+    p.add_argument("--world", default="base")
+    p.add_argument("--city-caps", default="")
     a = p.parse_args()
-    {"setup": setup, "down": down}.get(a.cmd, lambda: run(a.cap, a.scenario, a.lessons, a.auto_approve))()
+    {"setup": setup, "down": down}.get(a.cmd, lambda: run(a.cap, a.scenario, a.lessons, a.auto_approve, a.brief_file, a.world, a.city_caps))()

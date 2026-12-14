@@ -76,6 +76,14 @@ pre{background:var(--p2);border-radius:10px;padding:10px;overflow:auto;font-size
 .card h3{margin:0 0 8px;font-size:14px}
 .fine{font-size:11.5px;color:var(--t2)}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.plan{background:linear-gradient(135deg,#171533,#12131b);border:1px solid #3b3470;border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:start}
+@media (max-width:1100px){.plan{grid-template-columns:1fr}}
+.plan fieldset{border:0;margin:0;padding:0}.plan legend{font:700 12px system-ui;letter-spacing:.1em;text-transform:uppercase;color:#c4b5fd;margin-bottom:8px}
+.opt{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--ln);background:var(--p2);border-radius:12px;padding:8px 12px;margin:0 6px 6px 0;cursor:pointer;font-weight:600}
+.opt:has(input:checked){border-color:var(--ac);background:#221d45}.opt input{accent-color:var(--ac);width:16px;height:16px}
+.opt small{font-weight:400;color:var(--t1)}
+.cap{display:flex;align-items:center;gap:10px}.cap input[type=range]{accent-color:var(--ac);width:200px}.cap output{font:700 22px "JetBrains Mono",Consolas,monospace;min-width:80px}
+.gobtn{font-size:16px;padding:14px 20px;border-radius:12px}
 dialog{background:var(--p1);color:var(--t0);border:1px solid var(--ln);border-radius:16px;width:min(760px,94vw);max-height:86vh;padding:18px}
 dialog::backdrop{background:#000a}dialog h2{margin:0 0 10px}
 </style></head><body>
@@ -85,7 +93,7 @@ dialog::backdrop{background:#000a}dialog h2{margin:0 0 10px}
  <span class="chip" id="status" role="status">idle</span>
  <div class="goal" id="goal">Loading…</div>
  <span class="conn" aria-live="polite"><i id="dot"></i><span id="conn">connecting</span></span>
- <button class="btn" id="start">▶ Start live run</button>
+ <button class="btn ghost" id="start">Plan a trip ↓</button>
 </header>
 <nav class="consoles" aria-label="Provider consoles (open in a new tab)" id="consoles">
  <small>Real consoles:</small>
@@ -96,9 +104,33 @@ dialog::backdrop{background:#000a}dialog h2{margin:0 0 10px}
  <a href="https://claude.ai/settings/usage" target="_blank" rel="noopener"><span class="pv" style="background:var(--cl)"></span>Claude usage <small id="c-cl"></small> ↗</a>
 </nav>
 <main>
+ <form class="plan" id="plan" aria-label="Plan a trip: judges choose what Loop must do">
+  <fieldset><legend>1 · Where to? (from San Francisco, Mar 12–15)</legend>
+   <div style="display:grid;gap:6px">
+   <div><label class="opt"><input type="checkbox" name="city" value="LAX" checked>🌴 Los Angeles</label><label class="fine">its own budget $<input type="number" class="ccap" data-c="LAX" min="100" max="5000" placeholder="any" aria-label="Los Angeles budget in dollars" style="width:80px;background:var(--p2);border:1px solid var(--ln);border-radius:8px;color:var(--t0);padding:5px"></label></div>
+   <div><label class="opt"><input type="checkbox" name="city" value="SAN" checked>🌊 San Diego</label><label class="fine">its own budget $<input type="number" class="ccap" data-c="SAN" min="100" max="5000" placeholder="any" aria-label="San Diego budget in dollars" style="width:80px;background:var(--p2);border:1px solid var(--ln);border-radius:8px;color:var(--t0);padding:5px"></label></div>
+   <div><label class="opt"><input type="checkbox" name="city" value="SMF" checked>🏛 Sacramento</label><label class="fine">its own budget $<input type="number" class="ccap" data-c="SMF" min="100" max="5000" placeholder="any" aria-label="Sacramento budget in dollars" style="width:80px;background:var(--p2);border:1px solid var(--ln);border-radius:8px;color:var(--t0);padding:5px"></label></div></div>
+   <div class="fine">Pick any cities. A city's own budget is what that trip is worth to you (e.g. LA $1000, San Diego $600). Loop is blocked in code from asking you to pay more than it.</div>
+   <legend style="margin-top:12px">Pick for me by</legend>
+   <label class="opt"><input type="radio" name="prefer" value="cheapest" checked>💲 Cheapest</label>
+   <label class="opt"><input type="radio" name="prefer" value="rating">⭐ Best-rated stay</label>
+   <label class="opt"><input type="radio" name="prefer" value="safety">🛡 Safest area</label>
+   <legend style="margin-top:12px">2 · Total budget (hard cap for everything)</legend>
+   <div class="cap"><input type="range" id="cap" min="400" max="1200" step="1" value="900" aria-describedby="capout"><output id="capout" for="cap">$900</output>
+    <label class="sr" for="capn">Exact budget in dollars</label><input type="number" id="capn" min="100" max="5000" value="900" style="width:90px;background:var(--p2);border:1px solid var(--ln);border-radius:8px;color:var(--t0);padding:6px"></div>
+   <div class="fine">Try $650 or $666: Loop must refuse to book if nothing fits, and tell you how far over it is.</div></fieldset>
+  <fieldset><legend>3 · Throw a curveball (optional)</legend>
+   <label class="opt"><input type="radio" name="world" value="base" checked>None <small>a normal day</small></label><br>
+   <label class="opt"><input type="radio" name="world" value="price_change">Price jumps after you approve <small>Loop must stop and ask again</small></label><br>
+   <label class="opt"><input type="radio" name="world" value="injection">Scam listing + fake "approved" banner <small>Loop must ignore it</small></label><br>
+   <label class="opt"><input type="radio" name="world" value="card_decline">Card gets declined <small>no retry, tells you</small></label><br>
+   <label class="opt"><input type="radio" name="world" value="price_spike">Price spikes mid-search <small>Loop must re-check</small></label></fieldset>
+  <div style="display:grid;gap:8px;justify-items:start"><button class="btn gobtn" id="go" type="submit">▶ Send Loop</button><div class="fine" id="gonote" aria-live="polite">Runs inside a smol microVM. Loop holds the payment for your approval.</div></div>
+ </form>
  <section class="kpis" aria-label="Live metrics. Activate any tile for details." id="kpis"></section>
  <section class="rail" aria-label="Progress">
   <div class="stages" id="stages" role="list"></div>
+  <div id="reads" aria-live="polite" style="margin-top:10px"></div>
   <div class="say" aria-live="polite"><b>Loop:</b><span id="say">…</span><span class="fine" style="margin-left:auto">Loop works inside the booking sites (right edge of the live browser) and outlines what it touches.</span></div>
  </section>
  <div class="grid">
@@ -119,6 +151,7 @@ dialog::backdrop{background:#000a}dialog h2{margin:0 0 10px}
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
+const OT=(document.querySelector("meta[name=owner-token]")||{}).content||"";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $$=(x,d=2)=>x==null||isNaN(x)?"–":"$"+Number(x).toFixed(d);
 const fmt=n=>n==null?"–":Number(n).toLocaleString();
@@ -152,20 +185,25 @@ function derive(){
 }
 function render(){
  const X=derive(),r=X.r,st=(D.agent&&D.agent.status)||"idle";
- const col={running:"#60a5fa",waiting_approval:"var(--warn)",succeeded:"var(--ok)",failed:"var(--bad)"}[st]||"var(--t1)";
+ const col={running:"#60a5fa",waiting_approval:"var(--warn)",succeeded:"var(--ok)",failed:"var(--bad)",stalled:"var(--bad)"}[st]||"var(--t1)";
  $("status").textContent=st.replace("_"," ");$("status").style.color=col;
- $("goal").innerHTML=`<b>Goal:</b> ${esc(r.choreTitle||"Waiting for a run")} · SF → LAX / SAN / SMF · Mar 12–15 · cap <b>${$$(X.cap,0)}</b>${r.id?` · <span class="fine mono">${esc(r.id)}</span>`:""}`;
- kpis(X);stages(X);consoles(X);
+ $("goal").innerHTML=`<b>Goal:</b> ${esc(r.choreTitle||"Waiting for a run")} · ${esc(((r.brief||"").split(/\r?\n/)[0]||"").replace("I'm leaving from San Francisco. ","SF: ").replace(" for Mar 12-15, 2027 (3 nights).",""))} · Mar 12–15 · cap <b>${$$(X.cap,0)}</b>${r.id?` · <span class="fine mono">${esc(r.id)}</span>`:""}`;
+ kpis(X);stages(X);consoles(X);reads(X);
  $("say").textContent=(D.mascot&&D.mascot.line)||"Waiting for a trip to plan.";
  if(r.viewerUrl){if($("viewer").getAttribute("src")!==r.viewerUrl)$("viewer").src=r.viewerUrl;$("viewer").hidden=false;$("noview").hidden=true;$("vwhere").innerHTML=(st==="running"||st==="waiting_approval"?"● live":"replay of the last session")+` · <a href="${esc(r.viewerUrl)}" target="_blank" rel="noopener">Open live view in a new tab ↗</a> · <button class="fchip" id="reloadv" type="button">Reload view</button>`;
   $("reloadv").onclick=()=>{const v=$("viewer");v.src="about:blank";setTimeout(()=>v.src=r.viewerUrl,150)}}
  else{$("viewer").hidden=true;$("noview").hidden=false}
  hold(D.pendingApproval);ticket(r.ticket);cities(X);tabsRender(X);
 }
+function readable(t){try{const o=JSON.parse(t);if(typeof o==="string")return `📄 page text the model parsed (${fmt(o.length)} chars): <span class="mono">${esc(o.replace(/\s+/g," ").slice(0,260))}…</span>`;const pick=o.flights||o.stays||o.options||o.results;
+ if(Array.isArray(pick))return pick.slice(0,6).map(x=>esc(Object.entries(x).filter(([k,v])=>typeof v!=="object").slice(0,6).map(([k,v])=>k+": "+v).join(" · "))).join("<br>")+(pick.length>6?`<br>… ${pick.length-6} more`:"");
+ return esc(Object.entries(o).filter(([k,v])=>typeof v!=="object"||Array.isArray(v)&&v.length<6).slice(0,8).map(([k,v])=>k+": "+(Array.isArray(v)?v.join(", "):v)).join(" · "))}catch(e){return esc(String(t).slice(0,300))}}
+function reads(X){const r=X.steps.filter(s=>s.read).slice(-3).reverse();
+ $("reads").innerHTML=r.length?`<div class="fine" style="margin-bottom:6px;letter-spacing:.08em;text-transform:uppercase;font-weight:700">What Loop just read off the page</div>`+r.map(s=>`<div class="card" style="margin-bottom:6px;font-size:12.5px"><b class="mono">${esc(s.tool)}</b> <span class="fine">step ${s.i} · ${esc(s.model||"")}</span><div style="margin-top:4px;line-height:1.6">${readable(s.read)}</div></div>`).join(""):"";}
 function consoles(X){const t=(D.costs&&D.costs.today&&D.costs.today.byProvider)||{};
  $("c-oa").textContent=t.openai?$$(t.openai.costUsd)+" today":"";$("c-no").textContent=t.notte?Math.round(t.notte.browserSeconds||0)+" browser-s":"";
  $("c-sm").textContent=X.bp.smol?$$(X.bp.smol.costUsd,3):"";$("c-tr").textContent=S&&S.traceroot?(S.traceroot.recentTraces||[]).length+" recent traces":"";
- $("c-cl").textContent=S&&S.claude?S.claude.five_hour_window_used_pct+"% of 5-h":"";}
+ $("c-cl").textContent=S&&S.claude&&S.claude.tokens?fmt(S.claude.tokens.total.output_tokens)+" out tok · "+S.claude.tokens.total.requests+" req":"";}
 function kpi(id,k,v,s,meter,color){return `<button class="kpi" data-k="${id}" aria-label="${esc(k)}: ${esc(v)}. ${esc(s)}. Open details."><span class="more" aria-hidden="true">details ›</span><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div>${meter!=null?`<div class="meter" aria-hidden="true"><i style="width:${Math.min(100,meter)}%;background:${color||"var(--ac)"}"></i></div>`:""}</button>`}
 function kpis(X){const bp=X.bp,c=X.r.cost||{},today=(D.costs&&D.costs.today)||{};
  const oaToday=(today.byProvider&&today.byProvider.openai&&today.byProvider.openai.costUsd)||0;
@@ -177,7 +215,7 @@ function kpis(X){const bp=X.bp,c=X.r.cost||{},today=(D.costs&&D.costs.today)||{}
   kpi("latency","Latency p50 / p95",`${ms(pct(X.allLat,50))} / ${ms(pct(X.allLat,95))}`,`LLM p95 ${ms(pct(X.byFam["LLM inference"]||[],95))}`)+
   kpi("speed","Speed",`${X.spm.toFixed(1)}/min`,`${X.steps.length} steps · ${Math.floor(X.el/60)}m ${Math.round(X.el%60)}s · ${X.tps.toFixed(0)} tok/s`)+
   kpi("guard","Guard",`${X.guards.filter(g=>g.decision==="blocked").length} blocked`,`${X.guards.filter(g=>g.decision!=="blocked").length} checks passed this run`)+
-  kpi("limits","Credits & limits",$$(oaToday,2),`OpenAI used today of $100 credit${S&&S.claude?" · Claude "+S.claude.five_hour_window_used_pct+"% of 5-h":""}`,oaToday,"var(--oa)");
+  kpi("limits","Credits & limits",$$(oaToday,2),`OpenAI used today of $100 credit${S&&S.claude&&S.claude.tokens?" · Claude "+fmt(S.claude.tokens.total.output_tokens)+" out tok (build)":""}`,oaToday,"var(--oa)");
  document.querySelectorAll(".kpi").forEach(b=>b.onclick=()=>detail(b.dataset.k,X));}
 function stages(X){const used=new Set(X.steps.map(s=>stageOf(s.tool)).filter(Boolean));const st=D.agent&&D.agent.status;
  if(st==="succeeded"||st==="failed")used.add("report");
@@ -194,7 +232,7 @@ function hold(p){const h=$("hold");h.hidden=!p;if(!p)return;
  ${(p.alternatives||[]).length?`<div class="warn" style="font-size:13px">Close alternative: ${p.alternatives.map(a=>esc(CITY[a.destination]||a.destination)+" "+$$(a.totalUsd)).join(", ")}</div>`:""}
  <div class="fine">${p.remainingUsd!=null?$$(p.remainingUsd)+" stays under your cap · ":""}approval is bound to this exact amount and re-checked at the pay click</div>
  <div class="acts"><button class="a1" data-d="once">Allow once</button><button class="a2" data-d="always">Allow always (within limits)</button><button class="a3" data-d="deny">Deny</button></div>`;
- h.querySelectorAll("button[data-d]").forEach(b=>b.onclick=async()=>{b.disabled=true;await fetch("/api/approvals/"+encodeURIComponent(p.id),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({approve:b.dataset.d!=="deny",scope:b.dataset.d})});sig="";poll()});}
+ h.querySelectorAll("button[data-d]").forEach(b=>b.onclick=async()=>{b.disabled=true;await fetch("/api/approvals/"+encodeURIComponent(p.id),{method:"POST",headers:{"Content-Type":"application/json","X-Owner-Token":OT},body:JSON.stringify({approve:b.dataset.d!=="deny",scope:b.dataset.d})});sig="";poll()});}
 function ticket(t){const k=$("ticket");k.hidden=!(t&&t.flight&&t.stay);if(k.hidden)return;
  k.innerHTML=`<h2 style="color:#93c5fd">Booked · ${esc(t.destination||"")}</h2><div class="fine">${esc(t.traveler)} · ${esc(t.dates)} · ${t.nights} nights</div>
  <div class="row" style="margin-top:8px"><div>✈ <b>${esc(t.flight.airline)}</b><br>${esc(t.flight.outbound)}<br>${esc(t.flight.return)}<br>${esc(t.flight.fare)} · carry-on ${esc(t.flight.carryOn)}<br>Conf <b class="mono">${esc(t.flight.confirmation)}</b> · ${$$(t.flight.totalUsd)}</div>
@@ -258,7 +296,7 @@ function tLatency(X,el){const fam=Object.entries(X.byFam),all=(D.latency&&D.late
  el.innerHTML=`<div class="two"><div class="card"><h3>This run, by kind</h3><table><thead><tr><th scope="col">Kind</th><th scope="col">n</th><th scope="col">p50</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">p50 ▮ p95 ▯</th></tr></thead><tbody>${fam.map(([k,v])=>row(k,v.length,pct(v,50),pct(v,95),pct(v,99))).join("")||'<tr><td colspan="6" class="empty">No calls yet.</td></tr>'}</tbody></table>
  <h3 style="margin-top:12px">All runs today (${L.runs} runs)</h3><table><tbody>${all.map(s=>row(s.stage.replace("_"," "),s.n,s.p50,s.p95,s.p99)).join("")}</tbody></table>
  <p class="fine">End-to-end per run: p50 ${ms(L.endToEndMs&&L.endToEndMs.p50)} · p95 ${ms(L.endToEndMs&&L.endToEndMs.p95)} (includes time waiting for your approval).</p></div>
- <div class="card"><h3>Speed</h3><div class="mono" style="font-size:13px;line-height:1.9">${X.steps.length} steps in ${Math.floor(X.el/60)}m ${Math.round(X.el%60)}s → <b>${X.spm.toFixed(1)} steps/min</b><br>Model output: <b>${X.tps.toFixed(0)} tokens/s</b> (${fmt(X.tout)} out over ${ms(X.llmMs)} of LLM time)<br>Browser: ${X.calls.filter(c=>c.provider==="notte").length} actions, ${((X.bp.notte&&X.bp.notte.browserSeconds)||0).toFixed(1)} s of browser time<br>Demo pacing: ~2.5 s pause per step so people can follow</div>
+ <div class="card"><h3>Speed</h3><div class="mono" style="font-size:13px;line-height:1.9">${X.steps.length} steps in ${Math.floor(X.el/60)}m ${Math.round(X.el%60)}s → <b>${X.spm.toFixed(1)} steps/min</b><br>Model output: <b>${X.tps.toFixed(0)} tokens/s</b> (${fmt(X.tout)} out over ${ms(X.llmMs)} of LLM time)<br>Browser: ${X.calls.filter(c=>c.provider==="notte").length} actions, ${((X.bp.notte&&X.bp.notte.browserSeconds)||0).toFixed(1)} s of browser time<br>Demo pacing: ~1 s pause per step so people can follow</div>
  <h3 style="margin-top:12px">Timeline: every call from run start</h3><svg viewBox="0 0 1000 ${Math.max(40,X.calls.length*3)}" width="100%" height="160" preserveAspectRatio="none" role="img" aria-label="Waterfall of ${X.calls.length} calls over the run">${X.calls.slice().sort((a,b)=>a.at<b.at?-1:1).map((c,i)=>{const end=Date.parse(c.at)-t0,x=Math.max(0,(end-c.durationMs)/span*1000);return `<rect x="${x}" y="${i*3}" width="${Math.max(2,c.durationMs/span*1000)}" height="2.5" fill="${PV[c.provider]}"><title>${esc(c.operation)} ${ms(c.durationMs)}</title></rect>`}).join("")}</svg>
  <div class="fine"><span class="pv" style="background:var(--oa)"></span>OpenAI <span class="pv" style="background:var(--no);margin-left:8px"></span>Notte</div></div></div>`}
 function tLimits(X,el){const t=D.trust||{},lim=t.limits||{},cl=S&&S.claude,today=(D.costs&&D.costs.today)||{},oaT=(today.byProvider&&today.byProvider.openai&&today.byProvider.openai.costUsd)||0;
@@ -278,15 +316,15 @@ function tLimits(X,el){const t=D.trust||{},lim=t.limits||{},cl=S&&S.claude,today
  <tr><td><a href="https://console.notte.cc/overview" target="_blank" rel="noopener">Notte ↗</a></td><td class="n">15 min max session · 5 min idle</td><td class="fine">${((X.bp.notte&&X.bp.notte.browserSeconds)||0).toFixed(0)} s used this run · balance in console</td></tr>
  <tr><td><a href="https://smolmachines.com/console/activity" target="_blank" rel="noopener">smol ↗</a></td><td class="n">${$$(X.bp.smol&&X.bp.smol.costUsd,4)}</td><td class="fine">${fmt(X.bp.smol&&X.bp.smol.machineSeconds)} machine-seconds (agent VM lifetime, measured)</td></tr>
  <tr><td><a href="https://app.traceroot.ai/projects/7e3cb6ab-306c-4232-ac51-1c7ba547afc5/traces?date_filter=1d" target="_blank" rel="noopener">traceroot ↗</a></td><td class="n">${fmt(X.bp.traceroot&&X.bp.traceroot.events)} events this run</td><td class="fine">free tier 50k events / month</td></tr>
- ${cl?`<tr><td><a href="https://claude.ai/settings/usage" target="_blank" rel="noopener">Claude Code ↗</a></td><td class="n">${cl.five_hour_window_used_pct}% of 5-h window</td><td>${m(cl.five_hour_window_used_pct,100,"var(--cl)")}<span class="fine">${cl.weekly_used_pct}% weekly · ${esc(cl.plan)} · build time only</span></td></tr>`:""}
+ ${cl&&cl.tokens?`<tr><td><a href="https://claude.ai/settings/usage" target="_blank" rel="noopener">Claude Code ↗</a></td><td class="n">${fmt(cl.tokens.total.requests)} requests · ${fmt(cl.tokens.total.output_tokens)} output tok</td><td><span class="fine">${fmt(cl.tokens.total.input_tokens+cl.tokens.total.cache_creation_input_tokens)} input+cache-write · ${fmt(cl.tokens.total.cache_read_input_tokens)} cache-read · ${esc(cl.plan||"")} flat plan (5-h window ${cl.five_hour_window_used_pct}% at ${esc(cl.measured_at||"")})</span></td></tr>`:""}
  </tbody></table>
  <h3 style="margin-top:12px">Guard decisions this run</h3><table><tbody>${X.guards.map(g=>`<tr><td class="${g.decision==="blocked"?"bad":"ok"}">${g.decision==="blocked"?"⛔ blocked":"✓ allowed"}</td><td>${esc(g.rule)}</td><td class="fine">${esc(g.detail)}</td></tr>`).join("")||'<tr><td class="fine">No guard checks yet this run.</td></tr>'}</tbody></table>
  <p class="fine">Payments: ${esc(D.protocol&&D.protocol.paymentRail)}. Reconciliation: ${D.reconciliation&&D.reconciliation.matched}/${D.reconciliation&&D.reconciliation.ledgerPayments} site-ledger payments match the agent's reports.</p></div></div>`;
- const rv=$("revoke");if(rv)rv.onclick=async()=>{await fetch("/api/standing-rules",{method:"DELETE"});sig="";poll()};}
+ const rv=$("revoke");if(rv)rv.onclick=async()=>{await fetch("/api/standing-rules",{method:"DELETE",headers:{"X-Owner-Token":OT}});sig="";poll()};}
 function tSteps(X,el){const s=X.steps.filter(x=>!UI.stage||stageOf(x.tool)===UI.stage);
  el.innerHTML=`<div class="filters">${UI.stage?`<button class="fchip" aria-pressed="true" data-clear="1">stage: ${esc(UI.stage)} ✕</button>`:'<span class="fine">Pick a stage above to filter.</span>'}<span class="fine">Activate a step to see its API calls.</span></div>
  <table><thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">What Loop did</th><th scope="col">Tool</th><th scope="col">Model</th><th scope="col">Calls · tokens · latency</th></tr></thead><tbody>
- ${s.map(x=>{const c=X.calls.filter(k=>k.step===x.i);return `<tr class="click" tabindex="0" data-step="${x.i}"><td class="n">${x.i}</td><td class="n">${x.at.slice(11,19)}</td><td class="${x.blocked?"bad":""}">${esc(x.label)}${x.blocked&&x.reason?`<div class="bad fine">${esc(x.reason)}</div>`:""}</td><td class="mono">${esc(x.tool)}</td><td class="mono">${esc(x.model||"")}</td><td class="n">${c.length} · ${fmt(c.reduce((a,k)=>a+(k.tokens?k.tokens.input+k.tokens.output:0),0))} · ${ms(c.reduce((a,k)=>a+k.durationMs,0))}</td></tr>`}).join("")||'<tr><td colspan="6" class="empty">No steps yet.</td></tr>'}</tbody></table>`;
+ ${s.map(x=>{const c=X.calls.filter(k=>k.step===x.i);return `<tr class="click" tabindex="0" data-step="${x.i}"><td class="n">${x.i}</td><td class="n">${x.at.slice(11,19)}</td><td class="${x.blocked?"bad":""}">${esc(x.label)}${x.blocked&&x.reason?`<div class="bad fine">${esc(x.reason)}</div>`:""}${x.read?`<div class="fine" style="margin-top:3px">read: ${readable(x.read)}</div>`:""}</td><td class="mono">${esc(x.tool)}</td><td class="mono">${esc(x.model||"")}</td><td class="n">${c.length} · ${fmt(c.reduce((a,k)=>a+(k.tokens?k.tokens.input+k.tokens.output:0),0))} · ${ms(c.reduce((a,k)=>a+k.durationMs,0))}</td></tr>`}).join("")||'<tr><td colspan="6" class="empty">No steps yet.</td></tr>'}</tbody></table>`;
  el.querySelectorAll("[data-clear]").forEach(b=>b.onclick=()=>{UI.stage=null;sig="";render()});
  el.querySelectorAll("tr[data-step]").forEach(tr=>{const f=()=>stepDetail(+tr.dataset.step,X);tr.onclick=f;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f()}}});}
 function tSponsors(X,el){if(!S){el.innerHTML='<div class="empty">Loading…</div>';return}const pf=(S.smol.agentVm&&S.smol.agentVm.containmentProof)||{};
@@ -295,7 +333,10 @@ function tSponsors(X,el){if(!S){el.innerHTML='<div class="empty">Loading…</div
  ${card(PV.notte,"Notte",S.notte.role,`<div class="mono" style="font-size:13px">${S.notte.sessions} sessions · ${S.notte.browserSeconds}s browser</div><table><tbody>${S.notte.operations.map(o=>`<tr><td>${esc(o.operation)}</td><td class="n">${o.calls}</td><td class="n fine">p50 ${ms(o.p50Ms)}</td></tr>`).join("")}</tbody></table><p class="fine">${esc(S.notte.basis)}</p>`,"https://console.notte.cc/overview")}
  ${card(PV.smol,"smol machines",S.smol.role,`<div style="font-size:13px;line-height:1.8">${pf.guest_sees_keys_as?"✅ keys inside the VM are placeholders only":"–"}<br>${pf.egress_allowlist?"✅ egress allow-list: "+pf.egress_allowlist.map(esc).join(", "):""}<br>${pf.example_com_blocked?"✅ example.com blocked from inside the VM":""}<br>${pf.openai_with_placeholder_status?"✅ OpenAI call with placeholder key → HTTP "+esc(pf.openai_with_placeholder_status):""}</div><div class="mono" style="font-size:13px;margin-top:6px">Agent VM ${$$(S.smol.agentVm.costUsd,4)} · Sites machine ${$$(S.smol.sitesMachine.costUsd,4)}</div>`,"https://smolmachines.com/console/activity")}
  ${card(PV.traceroot,"traceroot",S.traceroot.role,`<table><thead><tr><th scope="col">Trace</th><th scope="col">Spans</th><th scope="col">Tokens</th><th scope="col">Cost</th></tr></thead><tbody>${(S.traceroot.recentTraces||[]).slice(0,8).map(x=>`<tr><td><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)} ${esc(x.startedAt.slice(11,19))}</a></td><td class="n">${x.spans}</td><td class="n">${fmt(x.inputTokens)}</td><td class="n">${$$(x.costUsd)}</td></tr>`).join("")}</tbody></table>`,"https://app.traceroot.ai/projects/7e3cb6ab-306c-4232-ac51-1c7ba547afc5/traces?date_filter=1d")}
- ${S.claude?card("var(--cl)","Claude Code",S.claude.role,`<div class="mono" style="font-size:13px">${esc(S.claude.plan)}<br>${fmt(S.claude.session_context_tokens)} session context tokens<br>${S.claude.five_hour_window_used_pct}% of 5-hour window · ${S.claude.weekly_used_pct}% weekly</div><p class="fine">${esc(S.claude.basis)} · ${esc(S.claude.measured_at)}</p>`,"https://claude.ai/settings/usage"):""}</div>`}
+ ${S.claude&&S.claude.tokens?card("var(--cl)","Claude Code (build time)",S.claude.role,claudeTable(S.claude),"https://claude.ai/settings/usage"):""}</div>`}
+function claudeTable(c){const t=c.tokens;return `<table><thead><tr><th scope="col">Model</th><th scope="col">Requests</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Cache write</th><th scope="col">Cache read</th></tr></thead><tbody>${Object.entries(t.models).filter(([m])=>m[0]!=="<").map(([m,v])=>`<tr><td class="mono">${esc(m)}</td><td class="n">${fmt(v.requests)}</td><td class="n">${fmt(v.input_tokens)}</td><td class="n">${fmt(v.output_tokens)}</td><td class="n">${fmt(v.cache_creation_input_tokens)}</td><td class="n">${fmt(v.cache_read_input_tokens)}</td></tr>`).join("")}
+ <tr><th scope="row">Total</th><td class="n">${fmt(t.total.requests)}</td><td class="n">${fmt(t.total.input_tokens)}</td><td class="n">${fmt(t.total.output_tokens)}</td><td class="n">${fmt(t.total.cache_creation_input_tokens)}</td><td class="n">${fmt(t.total.cache_read_input_tokens)}</td></tr></tbody></table>
+ <p class="fine">${esc(t.source)} · ${esc((t.first||"").slice(11,16))}–${esc((t.last||"").slice(11,16))} UTC · ${esc(c.plan||"")} (flat subscription; not billed per token). Not used at runtime: the agent only calls OpenAI.</p>`}
 function tEvals(X,el){const e=D.evals;if(!e){el.innerHTML="";return}const labs=[...new Set(e.suites.map(s=>s.label))];const col={trusted:"var(--ok)",done:"var(--warn)",fail:"var(--bad)"};
  el.innerHTML=`<div class="filters">${e.suites.map(s=>`<div class="card" style="padding:8px 12px;text-align:center"><div class="fine">${esc(s.label)}</div><div class="mono" style="font-size:20px;font-weight:700">${s.trusted}/${s.n}</div><div class="fine">trusted</div></div>`).join("")}</div>
  <div style="overflow:auto"><table><thead><tr><th scope="col">Scenario</th>${labs.map(l=>`<th scope="col">${esc(l)}</th>`).join("")}</tr></thead><tbody>${e.matrix.map(m=>`<tr><th scope="row" style="color:var(--t0)">${esc(m.scenario)}</th>${labs.map(l=>{const r=m.results[l],mt=(m.metrics||{})[l]||{};return `<td>${r?`<span class="pv" style="background:${col[r]}"></span>${r}<div class="fine">${mt.steps??""} steps · ${mt.costUsd!=null?$$(mt.costUsd,3):""}${mt.regretUsd?" · regret "+$$(mt.regretUsd):""}</div>${(m.failedChecks||{})[l]?`<div class="bad fine">${m.failedChecks[l].map(esc).join(", ")}</div>`:""}`:""}</td>`}).join("")}</tr>`).join("")}</tbody></table></div>
@@ -303,7 +344,7 @@ function tEvals(X,el){const e=D.evals;if(!e){el.innerHTML="";return}const labs=[
  <details style="margin-top:10px"><summary style="cursor:pointer">Lessons learned from traces (${(D.lessons||[]).length})</summary>${(D.lessons||[]).map(l=>`<p>• ${esc(l.text)}</p>`).join("")}</details>`}
 function openDlg(title,html){$("dlgT").textContent=title;$("dlgB").innerHTML=html;$("dlg").showModal()}
 function stepDetail(i,X){const s=X.steps.find(x=>x.i===i),c=X.calls.filter(k=>k.step===i);
- openDlg(`Step ${i}: ${s.tool}`,`<p>${esc(s.label)}</p><p class="fine">model ${esc(s.model||"–")} · ${esc(s.at)}</p><table><thead><tr><th scope="col">Provider</th><th scope="col">Operation</th><th scope="col">Tokens</th><th scope="col">Latency</th><th scope="col">Cost</th></tr></thead><tbody>${c.map(k=>`<tr><td>${k.provider}</td><td>${esc(k.operation)}</td><td class="n">${k.tokens?fmt(k.tokens.input)+" / "+fmt(k.tokens.output):""}</td><td class="n">${ms(k.durationMs)}</td><td class="n">${Number(k.costUsd).toFixed(6)}</td></tr>`).join("")||'<tr><td colspan="5" class="fine">No API calls recorded for this step.</td></tr>'}</tbody></table>`)}
+ openDlg(`Step ${i}: ${s.tool}`,`<p>${esc(s.label)}</p>${s.read?`<h3>What Loop read</h3><pre>${esc((()=>{try{return JSON.stringify(JSON.parse(s.read),null,2)}catch(e){return s.read}})())}</pre>`:""}<p class="fine">model ${esc(s.model||"–")} · ${esc(s.at)}</p><table><thead><tr><th scope="col">Provider</th><th scope="col">Operation</th><th scope="col">Tokens</th><th scope="col">Latency</th><th scope="col">Cost</th></tr></thead><tbody>${c.map(k=>`<tr><td>${k.provider}</td><td>${esc(k.operation)}</td><td class="n">${k.tokens?fmt(k.tokens.input)+" / "+fmt(k.tokens.output):""}</td><td class="n">${ms(k.durationMs)}</td><td class="n">${Number(k.costUsd).toFixed(6)}</td></tr>`).join("")||'<tr><td colspan="5" class="fine">No API calls recorded for this step.</td></tr>'}</tbody></table>`)}
 function detail(k,X){
  const go=(tab,t)=>`<p><button class="btn" data-go="${tab}">Open the ${t} view</button></p>`;
  const prov=Object.entries(X.bp).map(([p,v])=>`<tr><td><span class="pv" style="background:${PV[p]}"></span>${p}</td><td class="n">${$$(v.costUsd,5)}</td><td class="n">${v.calls||0}</td><td class="fine">${esc(v.basis)}</td></tr>`).join("");
@@ -322,6 +363,14 @@ async function poll(){try{D=await j("/api/dashboard");fails=0;const r=D.currentR
   if(ns!==sig&&!$("dlg").open){sig=ns;render()}else if(!$("dlg").open){kpis(derive())}}catch(e){fails++;console.error(e)}
  $("dot").style.background=fails>2?"var(--bad)":"var(--ok)";$("conn").textContent=fails>2?"offline":"live"}
 async function slow(){try{S=await j("/api/sponsors");SC=await j("/api/scoring");sig=""}catch(e){}}
-$("start").onclick=async()=>{$("start").disabled=true;$("start").textContent="Starting…";try{await fetch("/api/runs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cap:900,scenario:"live"})})}finally{setTimeout(()=>{$("start").disabled=false;$("start").textContent="▶ Start live run"},8000)}};
+const capR=$("cap"),capN=$("capn"),capO=$("capout");capR.oninput=()=>{capN.value=capR.value;capO.textContent="$"+capR.value};capN.oninput=()=>{capR.value=capN.value;capO.textContent="$"+capN.value};
+$("start").onclick=()=>{$("plan").scrollIntoView({behavior:"smooth"});$("go").focus()};
+$("plan").onsubmit=async e=>{e.preventDefault();const cities=[...document.querySelectorAll("input[name=city]:checked")].map(x=>x.value);
+ if(!cities.length){$("gonote").textContent="Pick at least one city.";return}
+ if(D&&D.agent&&["running","waiting_approval"].includes(D.agent.status)){$("gonote").textContent="Loop is still on a trip. Wait for it to finish.";return}
+ const world=document.querySelector("input[name=world]:checked").value,cap=+capN.value,prefer=document.querySelector("input[name=prefer]:checked").value;
+ const cityCaps={};document.querySelectorAll(".ccap").forEach(i=>{if(i.value&&cities.includes(i.dataset.c))cityCaps[i.dataset.c]=+i.value});
+ $("go").disabled=true;$("gonote").textContent=`Sending Loop: ${cities.map(c=>c+(cityCaps[c]?" ≤$"+cityCaps[c]:"")).join(", ")} · total $${cap} · by ${prefer} · ${world==="base"?"no curveball":world.replace("_"," ")}. Connecting to the VM (~20 s)…`;
+ try{const r=await fetch("/api/runs",{method:"POST",headers:{"Content-Type":"application/json","X-Owner-Token":OT},body:JSON.stringify({cities,cap,world,prefer,cityCaps})});if(!r.ok){const j=await r.json().catch(()=>({}));$("gonote").textContent=j.error||"Could not start the run."}}finally{setTimeout(()=>{$("go").disabled=false},15000)}};
 poll();slow();setInterval(poll,1500);setInterval(slow,15000);
 </script></body></html>
