@@ -21,6 +21,7 @@ from ..core.traveller import Traveller
 from ..core.trip import Brief, Kind, Offer, TripOption
 from ..ports.approval import Approval, Approver, Hold
 from ..ports.brain import Brain, Summary, grounded
+from .limits import Budget, Limits
 from ..ports.journal import Journal, NullJournal
 from ..ports.supplier import (Booking, HandoffNeeded, Listing, PaymentDeclined, Supplier,
                               SupplierError, already_booked)
@@ -46,6 +47,7 @@ class Outcome:
     quoted: int = 0
     blocked: tuple[Finding, ...] = ()
     stopped_because: Optional[str] = None
+    cut_short: Optional[str] = None      # the budget ran out mid-search; this is only the best of what was seen
     report: str = ""
 
     @property
@@ -59,11 +61,18 @@ class Outcome:
 
 class Agent:
     def __init__(self, flights: Supplier, stays: Supplier, brain: Brain, approver: Approver,
-                 journal: Optional[Journal] = None, clock: Callable[[], float] = time.time):
+                 journal: Optional[Journal] = None, clock: Callable[[], float] = time.time,
+                 budget: Optional[Budget] = None, memory=None):
         self.flights, self.stays = flights, stays
         self.brain, self.approver = brain, approver
         self.journal = journal or NullJournal()
         self.clock = clock
+        # A loop with a model in it needs a way to end. The budget is that way; with no
+        # limits given, a run is free to take as long as the old one did.
+        self.budget = budget or Budget(limits=Limits.generous(), clock=clock)
+        self.memory = memory
+        if memory is not None and hasattr(self.brain, "notes"):
+            self.brain.notes = memory.lines()
         self.declined: set[str] = set()
 
     # ---------------------------------------------------------------- the run
@@ -79,6 +88,10 @@ class Agent:
         options = self._pair_up(brief, quotes)
         ranked = self._consider(brief, options)
         outcome = Outcome(considered=len(options), quoted=len(quotes))
+        if self.budget.spent_reason:
+            # Never let a half-finished search pass for a finished one.
+            outcome.cut_short = self.budget.spent_reason
+            self.journal.record("budget_spent", **self.budget.as_dict())
         if not ranked:
             outcome.blocked = self._why_nothing_qualified(brief, options)
             outcome.stopped_because = "nothing on these sites meets the brief within the budget"
@@ -104,19 +117,43 @@ class Agent:
         quotes: list[Quoted] = []
         for destination in brief.destinations:
             for supplier in (self.flights, self.stays):
+                if self.budget.spent():
+                    return quotes
+                self.budget.step("search")
                 listings = supplier.search(brief, destination)
+                self.budget.succeeded()
                 self.journal.record("searched", destination=destination,
                                     merchant=supplier.merchant, found=len(listings))
+                self.budget.step("think")
                 wanted = self.brain.shortlist(brief, destination, listings)
+                self._charge_thinking()
                 chosen = [l for l in listings if l.key in wanted.refs] or list(listings)
+                self.journal.record("shortlisted", destination=destination,
+                                    merchant=supplier.merchant, of=len(listings),
+                                    picked=len(chosen), why=wanted.why)
                 for listing in chosen:
+                    if self.budget.spent():
+                        return quotes
+                    self.budget.step("quote")
                     offer = supplier.quote(listing, brief)
+                    self.budget.succeeded()
                     quotes.append(Quoted(supplier, listing, offer))
                     self.journal.record("quoted", merchant=supplier.merchant, ref=listing.ref,
                                         variant=listing.variant, advertised=str(listing.advertised),
                                         total=str(offer.total), source=offer.source,
                                         declined=dict(offer.declined))
         return quotes
+
+    def _charge_thinking(self) -> None:
+        """Put the model's tokens on the run's budget.
+
+        The agent reads the running total off the brain rather than trusting anyone to
+        remember to report it. A token limit nothing charges against is a dead guardrail,
+        and this project has had enough of those.
+        """
+        total = getattr(self.brain, "tokens", None)
+        if isinstance(total, int):
+            self.budget.charge_tokens(total - self.budget.tokens)
 
     @staticmethod
     def _pair_up(brief: Brief, quotes: Sequence[Quoted]) -> tuple[TripOption, ...]:
@@ -208,7 +245,13 @@ class Agent:
                 live = q.supplier.quote(q.listing, brief)          # read the page again, now
             except (HandoffNeeded, SupplierError) as e:
                 outcome.stopped_because = f"could not re-check the price before paying: {e}"
+                if self.memory is not None:
+                    self.memory.learn_failure(offer.merchant, str(e))
                 break
+            if self.memory is not None and live.total != offer.total:
+                # Observed here, not inferred later: this merchant's price moved while we watched.
+                self.memory.add(offer.merchant, "price_move",
+                                "has changed the price between the quote and the payment")
             needs = q.supplier.required_fields()
             payload = traveller.minimal_for(needs)
             verdict = evaluate(Request(
@@ -246,6 +289,7 @@ class Agent:
         allowed = [q.offer.total for q in quotes] + [brief.cap] + [b.charged for b in outcome.booked]
         try:
             summary = self.brain.summarise(brief, outcome)
+            self._charge_thinking()
             text = str(summary)
         except Exception as e:                       # a broken brain must not lose a real booking
             self.journal.record("summary_failed", detail=str(e))
@@ -256,6 +300,10 @@ class Agent:
                 self.journal.record("report_rejected", invented=list(invented))
             text = plain_report(brief, outcome)
         outcome.report = text
+        if self.memory is not None:
+            for note in self.memory.learn(quotes, outcome):
+                self.journal.record("learned", merchant=note.merchant, note=note.text)
+            self.memory.save()
         self.journal.record("run_finished", booked=len(outcome.booked), spent=str(outcome.spent),
                             stopped_because=outcome.stopped_because)
         return outcome
@@ -279,6 +327,10 @@ def plain_report(brief: Brief, outcome: Outcome) -> str:
         lines.append("Nothing was booked.")
     if outcome.stopped_because:
         lines.append(f"Reason: {outcome.stopped_because}")
+    if outcome.cut_short:
+        # Said out loud, every time: this is the best of what was seen, not the best there is.
+        lines.append(f"I did not finish looking: {outcome.cut_short}. "
+                     f"This is the best of what I saw, not necessarily the best there is.")
     for f in outcome.blocked[:4]:
         lines.append(f"  blocked by {f.rule}: {f.reason}")
     if outcome.alternatives:

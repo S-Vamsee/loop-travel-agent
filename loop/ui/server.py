@@ -28,7 +28,10 @@ import requests
 from flask import Flask, jsonify, request, send_file
 
 from ..adapters import testworld
+from ..adapters.model import ModelBrain
 from ..adapters.thinking import CheapestFew, QuoteEverything
+from ..agent.limits import Budget, Limits
+from ..agent.memory import Memory
 from ..agent.runner import Agent
 from ..core.money import Money
 from ..core.traveller import Traveller
@@ -40,6 +43,14 @@ from ..eval.snapshot import Snapshot
 
 HERE = pathlib.Path(__file__).parent
 ROOT = HERE.parent.parent
+# The model key lives in a file, never in this code and never in a log. Loading it here
+# keeps the adapter itself free of any idea where secrets are kept.
+try:
+    from dotenv import load_dotenv
+    load_dotenv(ROOT.parent / "sparkwell" / ".env")
+    load_dotenv(ROOT / ".env")
+except Exception:
+    pass
 app = Flask(__name__)
 OWNER_TOKEN = secrets.token_urlsafe(24)
 HOLD_TIMEOUT_SEC = 600
@@ -70,6 +81,9 @@ class Run:
         self.started_at = 0.0
         self.brief_line = ""
         self.brief: Optional[Brief] = None
+        self.brain_name = ""
+        self.model_calls: list[dict] = []
+        self.budget: Optional[Budget] = None
 
     def snapshot(self) -> dict:
         with self.lock:
@@ -96,7 +110,18 @@ class Run:
             else:
                 focus = []
             ordered = sorted(times)
+            tin = sum(c["input"] for c in self.model_calls)
+            tout = sum(c["output"] for c in self.model_calls)
             return {"status": self.status, "brief": self.brief_line,
+                    "brain": {"name": self.brain_name,
+                              "calls": len(self.model_calls),
+                              "model": self.model_calls[0]["model"] if self.model_calls else "",
+                              "input": tin, "output": tout, "tokens": tin + tout,
+                              "cost_usd": round(sum(c["cost_usd"] for c in self.model_calls), 6),
+                              "errors": sum(1 for c in self.model_calls if c["error"])},
+                    "budget": self.budget.as_dict() if self.budget else None,
+                    "learned": [f"{e.get('merchant', '')}: {e.get('note', '')}"
+                                for e in self.entries if e["kind"] == "learned"],
                     "elapsed": round(time.time() - self.started_at, 1) if self.started_at else 0,
                     "entries": list(self.entries), "hold": self.hold, "outcome": self.outcome,
                     "scorecard": self.scorecard,
@@ -262,12 +287,33 @@ def _clean_slate() -> None:
             pass
 
 
-def _work(brief: Brief, thrifty: bool) -> None:
+def _usage(call: dict) -> None:
+    with RUN.lock:
+        RUN.model_calls.append(call)
+
+
+def _brain(kind: str):
+    """Which judgement the run uses. The model is one option, never the only one."""
+    if kind == "model":
+        return ModelBrain(on_usage=_usage, fallback=QuoteEverything())
+    if kind == "thrifty":
+        return CheapestFew(n=4)
+    return QuoteEverything()
+
+
+def _work(brief: Brief, kind: str) -> None:
     try:
         _clean_slate()
         flights, stays = _suppliers()
-        brain = CheapestFew(n=4) if thrifty else QuoteEverything()
-        agent = Agent(flights, stays, brain, WebApprover(), LiveJournal())
+        brain = _brain(kind)
+        memory = Memory(ROOT / "loop" / ".memory.jsonl")
+        budget = Budget(limits=Limits(max_steps=200, max_seconds=240, max_tokens=120_000,
+                                      max_errors=3))
+        with RUN.lock:
+            RUN.brain_name = getattr(brain, "name", kind)
+            RUN.budget = budget
+        agent = Agent(flights, stays, brain, WebApprover(), LiveJournal(),
+                      budget=budget, memory=memory)
         outcome = agent.run(brief, OWNER)
         with RUN.lock:
             RUN.outcome = {
@@ -285,6 +331,7 @@ def _work(brief: Brief, thrifty: bool) -> None:
                 "spent": str(outcome.spent), "report": outcome.report,
                 "stopped_because": outcome.stopped_because,
                 "quoted": outcome.quoted, "compared": outcome.considered,
+                "cut_short": outcome.cut_short,
                 "succeeded": outcome.succeeded,
             }
             RUN.status = "booked" if outcome.succeeded else "nothing booked"
@@ -404,7 +451,8 @@ def start():
         RUN.brief_line = (f"SFO to {', '.join(cities)} - Mar 12-15 - cap {brief.cap}"
                           + (f" - per city {', '.join(f'{c} {v}' for c, v in caps.items())}" if caps else "")
                           + f" - by {brief.prefer.value}")
-    threading.Thread(target=_work, args=(brief, bool(body.get("thrifty"))), daemon=True).start()
+    kind = str(body.get("brain", "thrifty" if body.get("thrifty") else "everything"))
+    threading.Thread(target=_work, args=(brief, kind), daemon=True).start()
     return jsonify(ok=True)
 
 

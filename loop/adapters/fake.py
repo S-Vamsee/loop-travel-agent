@@ -28,6 +28,7 @@ class FakeSupplier:
     price_change_after: Optional[int] = None                   # raise the price on the Nth quote of an item
     price_change_by: Money = field(default_factory=Money.zero)
     decline: bool = False                                      # the card is refused
+    preticked: Mapping[str, Money] = field(default_factory=dict)  # extras the page ticks for you
     handoff_signal: Optional[str] = None                       # a CAPTCHA or one-time code appears
     needs: frozenset[str] = frozenset({"first_name", "last_name", "email"})
     # observed
@@ -54,6 +55,8 @@ class FakeSupplier:
             carry_on_included=listing.carry_on_included, overnight_layover=listing.overnight_layover,
             private_room=listing.private_room, cancel_until=listing.cancel_until,
             rating=listing.rating, safety=listing.safety, extras={},
+            # The adapter's job is to untick these, so they are recorded as refused, not charged.
+            declined={name: str(amount) for name, amount in self.preticked.items()},
         )
 
     def required_fields(self) -> frozenset[str]:

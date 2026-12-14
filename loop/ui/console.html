@@ -120,7 +120,11 @@ pre{white-space:pre-wrap;background:var(--p2);border-radius:10px;padding:11px;fo
         <label class="row"><input type="checkbox" id="private_room" checked> A private room</label>
         <label class="row"><input type="checkbox" id="refundable" checked> Cancellable before check-in</label>
         <label class="row"><input type="checkbox" id="no_overnight" checked> No overnight layovers</label>
-        <label class="row"><input type="checkbox" id="thrifty"> Hurry: check only 4 per city</label>
+      </fieldset>
+      <fieldset><legend>How Loop decides what to open</legend>
+        <label class="row"><input type="radio" name="brain" value="everything" checked> Open every result <span class="fine">slow, always right</span></label>
+        <label class="row"><input type="radio" name="brain" value="thrifty"> Only the 4 cheapest <span class="fine">fast, can miss</span></label>
+        <label class="row"><input type="radio" name="brain" value="model"> Let the model choose <span class="fine">reads your brief</span></label>
       </fieldset>
       <button class="go" id="go" type="submit">Find me a trip</button>
       <div class="fine" id="note" aria-live="polite" style="margin-top:8px">Loop will not pay for anything until you say so.</div>
@@ -187,6 +191,14 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const OT=(document.querySelector("meta[name=owner-token]")||{}).content||"";
 const CITY={LAX:"Los Angeles",SAN:"San Diego",SMF:"Sacramento"};
+const BRAIN={"quote-everything":"opened every result","cheapest-few":"opened the cheapest few","model":"the model chose"};
+function brainTokens(s){const b=s.brain||{};return b.tokens?b.tokens.toLocaleString():"none";}
+function brainLine(s){const b=s.brain||{};
+  if(!b.name)return "";
+  if(!b.tokens)return (BRAIN[b.name]||b.name)+" - no model was called";
+  return `${b.model} - ${b.calls} call${b.calls==1?"":"s"} - $${b.cost_usd.toFixed(4)}`+(b.errors?` - ${b.errors} failed`:"");}
+function budgetLine(s){const g=s.budget;if(!g)return "";
+  return `<span class="fine">${g.steps} steps${g.stopped_because?" - "+g.stopped_because:""}</span>`;}
 const COLOUR={idle:"var(--t1)","working":"var(--cy)","waiting for you":"var(--warn)",booked:"var(--ok)","nothing booked":"var(--bad)",error:"var(--bad)"};
 let view="kept", last="", tab=0;
 
@@ -203,7 +215,8 @@ $("controls").onsubmit=async e=>{
   $("go").disabled=true;$("note").textContent="Loop is on its way…";tab=0;
   const body={cities,cityCaps,cap:$("capR").value,prefer:document.querySelector("input[name=prefer]:checked").value,
     carry_on:$("carry_on").checked,private_room:$("private_room").checked,refundable:$("refundable").checked,
-    no_overnight:$("no_overnight").checked,thrifty:$("thrifty").checked};
+    no_overnight:$("no_overnight").checked,
+    brain:(document.querySelector('input[name=brain]:checked')||{}).value||"everything"};
   const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json","X-Owner-Token":OT},body:JSON.stringify(body)});
   if(!r.ok){const j=await r.json().catch(()=>({}));$("note").textContent=j.error||"Could not start.";$("go").disabled=false}
 };
@@ -226,6 +239,8 @@ function item(l,withSource){
       `<div class="src">already ticked for you: <span class="strike">${esc(k)} ${esc(v)}</span> \u2014 refused</div>`).join("")}</div>`;
 }
 
+function cutShort(why){return why?`<div class="refused"><b>I did not finish looking.</b> ${esc(why)}.
+  This is the best of what I saw, not necessarily the best there is.</div>`:"";}
 function drawAnswer(s){
   const a=$("answer"), h=s.hold, o=s.outcome;
   if(h){
@@ -237,6 +252,7 @@ function drawAnswer(s){
       ${Object.keys(h.refused||{}).length?`<div class="refused"><b>Why this is less than the page shows.</b>
         ${Object.entries(h.refused).map(([k,v])=>`${esc(k)} ${esc(v)}`).join(", ")} was already ticked on the
         checkout page. Loop will not pay for anything you did not ask for.</div>`:""}
+      ${cutShort((s.budget||{}).stopped_because)}
       <div class="left">${esc(h.remaining)} would be left of your budget.</div>
       ${(h.alternatives||[]).length?`<div class="alt">Rather go elsewhere? ${h.alternatives.map(x=>
         `${esc(CITY[x.destination]||x.destination)} ${esc(x.total)} (${esc(x.difference)})`).join(" \u00b7 ")}</div>`:""}
@@ -252,6 +268,7 @@ function drawAnswer(s){
       <div class="where">${esc(CITY[o.destination]||o.destination)} \u00b7 12\u201315 March</div>
       <div class="price">${esc(o.spent)}</div>
       ${(o.booked||[]).map(b=>item(b,false)).join("")}
+      ${cutShort(o.cut_short)}
       <div class="left">${esc(o.under_cap||"")} left of your budget.</div>`;
     return;
   }
@@ -259,6 +276,7 @@ function drawAnswer(s){
     a.className="panel answer none";
     a.innerHTML=`<h2 style="color:var(--bad)">Nothing booked</h2>
       <div style="font-size:15px;margin-bottom:8px">${esc(o.stopped_because||"Loop did not book anything.")}</div>
+      ${cutShort(o.cut_short)}
       <div class="fine">Nothing was paid. Press \u201cShow me why\u201d to see every option it turned down.</div>`;
     return;
   }
@@ -268,7 +286,7 @@ function drawAnswer(s){
     const q=(s.entries||[]).filter(e=>e.kind==="quoted").pop();
     a.innerHTML=`<div class="doing"><span class="dots"></span><span>${q?esc("Checking the real price of "+q.ref+"\u2026"):"Looking for your trip\u2026"}</span></div>
       <div class="fine" style="margin-top:8px">${(s.network||{}).requests||0} checkout pages read so far.
-      Loop opens every one, because the advertised price is not the price.</div>`;
+      ${(s.brain&&s.brain.calls)?"The model picked which ones were worth opening.":"Loop opens every one, because the advertised price is not the price."}</div>`;
   }else{
     a.innerHTML=`<h2>Ready</h2><div style="font-size:15px">Choose where you would go and what you will spend,
       then press <b>Find me a trip</b>. Loop checks the real checkout price of every option and comes back
@@ -278,6 +296,9 @@ function drawAnswer(s){
 
 const WORDS={run_started:f=>`Reading your brief: ${f.destinations.join(", ")}, cap ${f.cap}`,
  searched:f=>`Searched ${f.merchant} in ${f.destination} \u2014 ${f.found} listings on the page`,
+ shortlisted:f=>`Chose ${f.picked} of ${f.of} ${f.merchant} results worth opening`+(f.why?` \u2014 \u201c${f.why}\u201d`:""),
+ learned:f=>`Remembered for next time \u2014 ${f.merchant}: ${f.note}`,
+ budget_spent:f=>`Stopped early: ${f.stopped_because}`,
  quoted:f=>`Opened checkout for ${f.ref} ${f.variant||""} \u2014 real total ${f.total}`+(f.advertised!==f.total?` (page advertised ${f.advertised})`:""),
  considered:f=>`Compared ${f.compared} whole trips against your rules \u2014 ${f.qualified} allowed`,
  chose:f=>`Best by your preference: ${f.destination} at ${f.total}`,
@@ -322,7 +343,8 @@ function draw(s){
     `<div class="kpi"><span class="fine">Paid</span><b>${paid.length}</b></div>`+
     `<div class="kpi"><span class="fine">Page loads</span><b>${n.requests||0}</b><span class="fine">${((n.total_ms||0)/1000).toFixed(1)}s of network</span></div>`+
     `<div class="kpi"><span class="fine">Page speed p50 / p95</span><b>${n.p50_ms||0} / ${n.p95_ms||0}<span style="font-size:12px"> ms</span></b></div>`+
-    `<div class="kpi"><span class="fine">Wall clock</span><b>${s.elapsed||0}s</b><span class="fine">no model yet: no tokens</span></div>`;
+    `<div class="kpi"><span class="fine">Wall clock</span><b>${s.elapsed||0}s</b>${budgetLine(s)}</div>`+
+    `<div class="kpi"><span class="fine">Thinking</span><b>${brainTokens(s)}</b><span class="fine">${brainLine(s)}</span></div>`;
   $("counts").textContent=s.elapsed?`${s.elapsed}s elapsed`:"";
 
   const focus=s.focus||[],holding=!!s.hold;
