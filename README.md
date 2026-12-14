@@ -114,8 +114,8 @@ are **16 guards** behind it, each registered by a decorator:
 `data_minimisation` · `decline_no_retry`
 
 A meta-test walks the registry and fails the build if any guard has no test case that makes it fire.
-This exists because the previous version of this project had **four guardrails that nothing ever
-called** — functions that read like protection and did nothing. That cannot recur silently now.
+**A guardrail nothing ever calls is not a guardrail** — it is a function that reads like protection
+and does nothing — so the build refuses to pass while one exists.
 
 **An approval is a mandate**, not a mood: bound to the exact merchants, items, variants and totals,
 it expires, and the live total is re-read at the moment of payment. Any change blocks the payment
@@ -236,8 +236,5 @@ substituted at the egress boundary and an allow-listed network, scored 6/6 on pu
 and 3/3 held-out, and completed one live owner-approved booking of $666.88, verified against both
 sites' own ledgers.
 
-It was then taken apart on purpose. The teardown found four guardrails that nothing ever called, a
-safety check comparing a day-of-month integer instead of a date, and a report-grounding guard that
-cried wolf on honest arithmetic. Everything above is what replaced it: ports and adapters, one
-policy gate with a coverage meta-test, an independent oracle, and 234 tests. The old build and its
-results are in the git history.
+Everything above is the rebuild that followed: ports and adapters, one policy gate with a
+coverage meta-test, an independent oracle, and 234 tests.
