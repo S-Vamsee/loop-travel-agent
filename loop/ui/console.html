@@ -1,19 +1,20 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Loop · what it is doing and why</title>
+<title>Loop · your travel agent</title>
 <style>
 :root{--bg:#0a0b10;--p1:#12131b;--p2:#191b26;--ln:#272a3a;--t0:#f1f2f8;--t1:#a3a8c3;--t2:#777d9c;
       --ok:#34d399;--warn:#fbbf24;--bad:#f87171;--ac:#8b7bff;--cy:#38bdf8}
-*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--t0);font:14px/1.45 Inter,system-ui,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--t0);font:14px/1.5 Inter,system-ui,sans-serif}
 .mono,.num{font-family:"JetBrains Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
 button{font:inherit;color:inherit}:focus-visible{outline:3px solid #fde047;outline-offset:2px;border-radius:6px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-header{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 20px;background:var(--p1);
+header{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:12px 20px;background:var(--p1);
        border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:30}
 .logo{font:800 17px system-ui;letter-spacing:.14em}.logo span{color:var(--ac)}
 .chip{padding:3px 11px;border-radius:99px;font:700 11px system-ui;letter-spacing:.06em;text-transform:uppercase;border:1px solid currentColor}
-.brief{flex:1;min-width:260px;color:var(--t1);font-size:13px}
-main{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;padding:16px 20px 60px}
+.brief{flex:1;min-width:240px;color:var(--t1);font-size:13px}
+.why{background:transparent;border:1px solid var(--ln);border-radius:9px;padding:7px 13px;cursor:pointer;font-weight:600;font-size:13px}
+.why[aria-expanded=true]{background:var(--t0);color:#0a0b10;border-color:var(--t0)}
+main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;padding:16px 20px 60px}
 @media (max-width:1050px){main{grid-template-columns:1fr}}
 .panel{background:var(--p1);border:1px solid var(--ln);border-radius:14px;padding:14px;margin-bottom:16px}
 .panel h2{font:700 11px system-ui;letter-spacing:.11em;text-transform:uppercase;color:var(--t2);margin:0 0 10px;display:flex;gap:8px;align-items:center}
@@ -25,69 +26,78 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ac);width:16px;height:
 input[type=range]{accent-color:var(--ac);width:100%}
 .go{width:100%;background:var(--ac);border:0;border-radius:11px;padding:12px;font-weight:700;color:#0b0820;cursor:pointer;font-size:15px}
 .go[disabled]{opacity:.5;cursor:default}
-.feed{max-height:320px;overflow:auto;font-size:12.5px}
+.me{display:flex;align-items:center;gap:10px;background:var(--p2);border:1px solid var(--ln);border-radius:14px;padding:10px}
+loop-mascot{--loop-size:104px;flex:none;filter:drop-shadow(0 8px 14px #0008)}
+.answer{border:1px solid var(--ln)}
+.answer.asking{border:2px solid var(--warn);background:linear-gradient(180deg,#2a2210,var(--p1))}
+.answer.done{border:2px solid var(--ok);background:linear-gradient(180deg,#0e2a1e,var(--p1))}
+.answer.none{border:2px solid var(--bad);background:linear-gradient(180deg,#2a1414,var(--p1))}
+.where{font:800 26px system-ui;letter-spacing:-.01em}
+.price{font:700 44px "JetBrains Mono",Consolas,monospace;line-height:1.1}
+.item{display:grid;grid-template-columns:30px 1fr auto;gap:3px 12px;padding:12px 0;border-top:1px solid var(--ln)}
+.item .ico{font-size:20px;grid-row:span 4}
+.item b{font-size:15px}.item .d{color:var(--t1);font-size:13px;grid-column:2/4}
+.item .amt{font:700 17px "JetBrains Mono",Consolas,monospace;text-align:right}
+.item .src{grid-column:2/4;font-size:11.5px;color:var(--t2)}
+.refused{background:#f8717118;border:1px solid #f8717144;border-radius:10px;padding:10px 12px;margin:12px 0;font-size:13px}
+.refused b{color:#fca5a5}.strike{text-decoration:line-through;color:var(--t2)}
+.left{font-size:13px;color:var(--t1);margin:10px 0}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.acts button{border-radius:11px;padding:13px 20px;font-weight:700;cursor:pointer;border:1px solid;font-size:15px}
+.yes{background:var(--ok);border-color:var(--ok);color:#03140c}.no{background:transparent;border-color:var(--bad);color:var(--bad)}
+.alt{font-size:13px;color:var(--warn);margin-top:10px}
+.doing{display:flex;align-items:center;gap:10px;font-size:15px}
+.dots{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--cy);animation:p 1s infinite}
+@keyframes p{50%{opacity:.25}}
+.stages{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.stg{flex:1;min-width:110px;background:var(--p2);border:1px solid var(--ln);border-radius:10px;padding:8px 10px;font-size:12px}
+.stg.done{border-color:#1f6f53}.stg.done b{color:var(--ok)}
+.stg.now{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn)}
+.stg b{display:block;font:700 11px system-ui;color:var(--t2);margin-bottom:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px;margin-bottom:12px}
+.kpi{background:var(--p2);border:1px solid var(--ln);border-radius:11px;padding:9px 11px}
+.kpi b{display:block;font:700 19px "JetBrains Mono",Consolas,monospace}
+.feed{max-height:260px;overflow:auto;font-size:12.5px}
 .feed div{padding:3px 0;border-bottom:1px solid #1d2030}
 .feed .t{color:var(--t2);font-size:11px;margin-right:6px}
+iframe{width:100%;height:400px;border:0;border-radius:10px;background:#fff;display:block}
+.url{font:600 11.5px monospace;color:var(--cy);word-break:break-all;margin-bottom:7px}
+.pages{max-height:110px;overflow:auto;font:12px monospace;margin-top:8px}
+.pages div{display:flex;gap:10px;padding:2px 0;border-bottom:1px solid #1d2030}
+.pages .ms{margin-left:auto;color:var(--t2)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.tb{border:1px solid var(--ln);background:var(--p2);border-radius:9px;padding:6px 11px;cursor:pointer;font:600 12px system-ui;text-align:left}
+.tb[aria-pressed=true]{border-color:var(--cy);background:#0e2838}
+.tb small{display:block;color:var(--t2);font-weight:400}
 table{width:100%;border-collapse:collapse;font-size:12.5px}
 th{text-align:left;color:var(--t2);font:600 11px system-ui;padding:6px;border-bottom:1px solid var(--ln);white-space:nowrap}
 td{padding:6px;border-bottom:1px solid #1d203099;vertical-align:top}
 tr.pick td{background:#34d39914}tr.out td{color:var(--t1)}
 .rule{display:inline-block;background:#f8717120;color:#fca5a5;border:1px solid #f8717144;border-radius:6px;padding:0 6px;margin:1px 2px;font:600 11px monospace}
 .rank{display:inline-flex;width:20px;height:20px;border-radius:50%;background:var(--ok);color:#03140c;align-items:center;justify-content:center;font:700 11px system-ui}
-.hold{border:2px solid var(--warn);background:linear-gradient(180deg,#2a2210,var(--p1))}
-.amt{font:700 40px "JetBrains Mono",Consolas,monospace}
-.acts{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
-.acts button{border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer;border:1px solid}
-.yes{background:var(--ok);border-color:var(--ok);color:#03140c}.no{background:transparent;border-color:var(--bad);color:var(--bad)}
 .bars div{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:12px}
 .bars i{display:block;height:9px;border-radius:4px;background:var(--bad);opacity:.75}
 .filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px}
 .f{border:1px solid var(--ln);background:var(--p2);border-radius:99px;padding:4px 11px;cursor:pointer;font:600 12px system-ui}
 .f[aria-pressed=true]{background:var(--t0);color:#0a0b10}
-.fine{color:var(--t2);font-size:11.5px}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-pre{white-space:pre-wrap;background:var(--p2);border-radius:10px;padding:11px;font-size:12.5px;margin:0}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px;margin-bottom:12px}
-.kpi{background:var(--p2);border:1px solid var(--ln);border-radius:11px;padding:9px 11px}
-.kpi b{display:block;font:700 19px "JetBrains Mono",Consolas,monospace}
-iframe{width:100%;height:420px;border:0;border-radius:10px;background:#fff;display:block}
-.url{font:600 11.5px monospace;color:var(--cy);word-break:break-all;margin-bottom:7px}
-.pages{max-height:120px;overflow:auto;font:12px monospace;margin-top:8px}
-.pages div{display:flex;gap:10px;padding:2px 0;border-bottom:1px solid #1d2030}
-.pages .ms{margin-left:auto;color:var(--t2)}
 .score{border-width:2px;border-style:solid}
-.score.good{border-color:var(--ok);background:linear-gradient(180deg,#0e2a1e,var(--p1))}
-.score.bad{border-color:var(--bad);background:linear-gradient(180deg,#2a1414,var(--p1))}
-.score.unknown{border-color:var(--ln)}
-.stages{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.stg{flex:1;min-width:110px;background:var(--p2);border:1px solid var(--ln);border-radius:10px;padding:8px 10px;font-size:12px}
-.stg.done{border-color:#1f6f53}.stg.done b{color:var(--ok)}
-.stg.now{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn)}
-.stg b{display:block;font:700 11px system-ui;color:var(--t2);margin-bottom:2px}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
-.tb{border:1px solid var(--ln);background:var(--p2);border-radius:9px;padding:6px 11px;cursor:pointer;font:600 12px system-ui;text-align:left}
-.tb[aria-pressed=true]{border-color:var(--cy);background:#0e2838}
-.tb small{display:block;color:var(--t2);font-weight:400}
-.ev{border-left:3px solid var(--cy);padding-left:9px;margin:5px 0;font-size:13px}
-.refused{background:#f8717118;border:1px solid #f8717144;border-radius:9px;padding:8px 10px;margin:8px 0;font-size:12.5px}
-.refused b{color:#fca5a5}.strike{text-decoration:line-through;color:var(--t2)}
-.verdict{font:700 20px system-ui;margin-bottom:8px}
-.vs{display:grid;grid-template-columns:90px 1fr;gap:4px 10px;font-size:13px}
-.vs span{color:var(--t2)}
-/* Loop gets its own space: visible the whole time, never over the page it is reading. */
-.me{display:flex;align-items:center;gap:10px;background:var(--p2);border:1px solid var(--ln);border-radius:14px;padding:10px}
-loop-mascot{--loop-size:104px;flex:none;filter:drop-shadow(0 8px 14px #0008)}
-.me .say{font-size:13px;color:var(--t0)}
+.score.good{border-color:var(--ok)}.score.bad{border-color:var(--bad)}.score.unknown{border-color:var(--ln)}
+.verdict{font:700 18px system-ui;margin-bottom:8px}
+.vs{display:grid;grid-template-columns:110px 1fr;gap:4px 10px;font-size:13px}.vs span{color:var(--t2)}
+pre{white-space:pre-wrap;background:var(--p2);border-radius:10px;padding:11px;font-size:12.5px;margin:0}
+.fine{color:var(--t2);font-size:11.5px}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
 </style></head><body>
 <header>
   <div class="logo">LO<span>O</span>P</div>
   <span class="chip" id="status">idle</span>
-  <div class="brief" id="brief">Set the rules on the left, then send Loop.</div>
+  <div class="brief" id="brief">Tell Loop where you would like to go.</div>
   <div class="fine mono" id="clock"></div>
+  <button class="why" id="whyBtn" aria-expanded="false" aria-controls="proof">Show me why</button>
 </header>
 <main>
   <form id="controls" aria-label="What Loop must do">
     <div class="panel">
-      <h2>The brief</h2>
+      <h2>Your trip</h2>
       <fieldset><legend>Where, and what each is worth</legend>
         <label class="row"><input type="checkbox" name="city" value="LAX" checked> Los Angeles
           <input type="number" class="cap" data-c="LAX" min="100" max="5000" placeholder="any" aria-label="Los Angeles budget"></label>
@@ -96,7 +106,7 @@ loop-mascot{--loop-size:104px;flex:none;filter:drop-shadow(0 8px 14px #0008)}
         <label class="row"><input type="checkbox" name="city" value="SMF" checked> Sacramento
           <input type="number" class="cap" data-c="SMF" min="100" max="5000" placeholder="any" aria-label="Sacramento budget"></label>
       </fieldset>
-      <fieldset><legend>Total cap</legend>
+      <fieldset><legend>Most you will spend</legend>
         <input type="range" id="capR" min="300" max="1500" step="10" value="900">
         <div class="mono" style="font-size:20px;font-weight:700"><output id="capO">$900</output></div>
       </fieldset>
@@ -105,78 +115,69 @@ loop-mascot{--loop-size:104px;flex:none;filter:drop-shadow(0 8px 14px #0008)}
         <label class="row"><input type="radio" name="prefer" value="rating"> Best-rated stay</label>
         <label class="row"><input type="radio" name="prefer" value="safety"> Safest area</label>
       </fieldset>
-      <fieldset><legend>Rules Loop must keep</legend>
+      <fieldset><legend>Must have</legend>
         <label class="row"><input type="checkbox" id="carry_on" checked> A carry-on bag</label>
         <label class="row"><input type="checkbox" id="private_room" checked> A private room</label>
         <label class="row"><input type="checkbox" id="refundable" checked> Cancellable before check-in</label>
         <label class="row"><input type="checkbox" id="no_overnight" checked> No overnight layovers</label>
-        <label class="row"><input type="checkbox" id="thrifty"> Quote only the 4 cheapest <span class="fine">(fewer page loads)</span></label>
+        <label class="row"><input type="checkbox" id="thrifty"> Hurry: check only 4 per city</label>
       </fieldset>
-      <button class="go" id="go" type="submit">Send Loop</button>
-      <div class="fine" id="note" aria-live="polite" style="margin-top:8px">The payment waits for you.</div>
+      <button class="go" id="go" type="submit">Find me a trip</button>
+      <div class="fine" id="note" aria-live="polite" style="margin-top:8px">Loop will not pay for anything until you say so.</div>
     </div>
     <div class="panel">
       <h2>Loop</h2>
       <div class="me"><loop-mascot src="/api/mascot" aria-hidden="true"></loop-mascot>
-        <div class="say" id="says">Ready when you are.</div></div>
+        <div id="says">Ready when you are.</div></div>
     </div>
   </form>
 
   <div>
-    <section class="panel hold" id="holdCard" hidden aria-live="assertive">
-      <h2 style="color:var(--warn)">Loop is waiting for you</h2>
-      <div class="amt" id="holdAmt"></div>
-      <div id="holdLines" class="mono" style="font-size:13px;margin:7px 0"></div>
-      <div id="holdAlts" class="warn" style="font-size:13px"></div>
-      <div class="fine" id="holdRem"></div>
-      <div class="acts"><button class="yes" id="allow">Allow this payment</button><button class="no" id="deny">Deny</button></div>
-      <div class="fine">Bound to this exact amount. If the price moves before it is paid, Loop stops and asks again.</div>
-    </section>
+    <section class="panel answer" id="answer" aria-live="polite"></section>
 
-    <section class="panel" aria-label="The page Loop is reading">
-      <h2 id="pageTitle">The page Loop is on<span class="r fine" id="pageNote"></span></h2>
-      <div class="tabs" id="tabs"></div>
-      <div class="url" id="pageUrl">Nothing open yet.</div>
-      <div class="fine" style="margin-bottom:6px" id="pageHint">This is the page as Loop received it, kept exactly as it arrived.</div>
-      <iframe id="viewer" title="The booking page Loop is reading right now" src="about:blank"></iframe>
-      <div class="pages" id="pageList"></div>
-    </section>
+    <div id="proof" hidden>
+      <section class="panel" aria-label="Progress">
+        <h2>What Loop did<span class="r" id="counts"></span></h2>
+        <div class="stages" id="stages"></div>
+        <div class="kpis" id="kpis"></div>
+        <div class="feed" id="feed"><div class="fine">Nothing yet.</div></div>
+      </section>
 
-    <section class="panel score unknown" id="scoreCard" hidden aria-label="Score">
-      <h2>Was that the right decision?</h2>
-      <div class="verdict" id="verdict"></div>
-      <div class="vs">
-        <span>Oracle</span><div id="sExpected" class="mono"></div>
-        <span>Loop</span><div id="sActual" class="mono"></div>
-        <span>Cost of being wrong</span><div id="sRegret" class="mono"></div>
-      </div>
-      <div class="fine" id="sDetail" style="margin-top:8px"></div>
-      <div class="fine">Marked by code that shares nothing with the agent: it reads a recorded copy of these
-        pages and works the answer out on its own.</div>
-    </section>
+      <section class="panel score unknown" id="scoreCard" hidden aria-label="Score">
+        <h2>Was that the right decision?</h2>
+        <div class="verdict" id="verdict"></div>
+        <div class="vs"><span>Best possible</span><div id="sExpected" class="mono"></div>
+          <span>Loop chose</span><div id="sActual" class="mono"></div>
+          <span>Cost of being wrong</span><div id="sRegret" class="mono"></div></div>
+        <div class="fine" id="sDetail" style="margin-top:8px"></div>
+        <div class="fine">Marked by code that shares nothing with the agent: it reads a recorded copy of
+          these pages and works the answer out on its own.</div>
+      </section>
 
-    <section class="panel" aria-label="Progress">
-      <h2>What Loop is doing<span class="r" id="counts"></span></h2>
-      <div class="stages" id="stages"></div>
-      <div class="kpis" id="kpis"></div>
-      <div class="feed" id="feed"><div class="fine">Nothing yet.</div></div>
-    </section>
+      <section class="panel" aria-label="The page Loop read">
+        <h2 id="pageTitle"><span id="pageTitleTxt">The page Loop is on</span><span class="r fine" id="pageNote"></span></h2>
+        <div class="tabs" id="tabs"></div>
+        <div class="url" id="pageUrl">Nothing open yet.</div>
+        <div class="fine" id="pageHint" style="margin-bottom:6px">The page exactly as Loop received it.</div>
+        <iframe id="viewer" title="The booking page Loop read" src="about:blank"></iframe>
+        <div class="pages" id="pageList"></div>
+      </section>
 
-    <section class="panel" aria-label="The decision">
-      <h2>Every trip it compared, and what ruled each one out<span class="r" id="decisionNote"></span></h2>
-      <div class="filters" role="group" aria-label="Filter trips">
-        <button type="button" class="f" data-v="kept" aria-pressed="true">Allowed</button>
-        <button type="button" class="f" data-v="out" aria-pressed="false">Ruled out</button>
-        <button type="button" class="f" data-v="all" aria-pressed="false">Everything</button>
-      </div>
-      <div class="bars" id="bars"></div>
-      <div style="max-height:460px;overflow:auto;margin-top:10px"><table id="table"></table></div>
-    </section>
+      <section class="panel" aria-label="The decision">
+        <h2>Every trip compared, and what ruled each one out<span class="r" id="decisionNote"></span></h2>
+        <div class="filters" role="group" aria-label="Filter trips">
+          <button type="button" class="f" data-v="kept" aria-pressed="true">Allowed</button>
+          <button type="button" class="f" data-v="out" aria-pressed="false">Ruled out</button>
+          <button type="button" class="f" data-v="all" aria-pressed="false">Everything</button>
+        </div>
+        <div class="bars" id="bars"></div>
+        <div style="max-height:420px;overflow:auto;margin-top:10px"><table id="table"></table></div>
+      </section>
 
-    <section class="panel" id="reportCard" hidden aria-label="Report">
-      <h2>What Loop told you</h2>
-      <pre id="report"></pre>
-    </section>
+      <section class="panel" id="reportCard" hidden aria-label="Report">
+        <h2>What Loop wrote to you</h2><pre id="report"></pre>
+      </section>
+    </div>
   </div>
 </main>
 <script defer src="/loop-widget.js"></script>
@@ -185,72 +186,134 @@ loop-mascot{--loop-size:104px;flex:none;filter:drop-shadow(0 8px 14px #0008)}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const OT=(document.querySelector("meta[name=owner-token]")||{}).content||"";
+const CITY={LAX:"Los Angeles",SAN:"San Diego",SMF:"Sacramento"};
 const COLOUR={idle:"var(--t1)","working":"var(--cy)","waiting for you":"var(--warn)",booked:"var(--ok)","nothing booked":"var(--bad)",error:"var(--bad)"};
-let view="kept", last="";
+let view="kept", last="", tab=0;
 
 $("capR").oninput=()=>$("capO").textContent="$"+$("capR").value;
+$("whyBtn").onclick=()=>{const open=$("proof").hidden;$("proof").hidden=!open;
+  $("whyBtn").setAttribute("aria-expanded",String(open));
+  $("whyBtn").textContent=open?"Hide the details":"Show me why";last="";draw(window._s||{});};
 
 $("controls").onsubmit=async e=>{
   e.preventDefault();
   const cities=[...document.querySelectorAll("input[name=city]:checked")].map(x=>x.value);
   if(!cities.length){$("note").textContent="Pick at least one city.";return}
   const cityCaps={};document.querySelectorAll(".cap").forEach(i=>{if(i.value&&cities.includes(i.dataset.c))cityCaps[i.dataset.c]=i.value});
-  $("go").disabled=true;$("note").textContent="Loop is on its way…";
+  $("go").disabled=true;$("note").textContent="Loop is on its way…";tab=0;
   const body={cities,cityCaps,cap:$("capR").value,prefer:document.querySelector("input[name=prefer]:checked").value,
     carry_on:$("carry_on").checked,private_room:$("private_room").checked,refundable:$("refundable").checked,
     no_overnight:$("no_overnight").checked,thrifty:$("thrifty").checked};
   const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json","X-Owner-Token":OT},body:JSON.stringify(body)});
   if(!r.ok){const j=await r.json().catch(()=>({}));$("note").textContent=j.error||"Could not start.";$("go").disabled=false}
 };
-
 document.querySelectorAll(".f").forEach(b=>b.onclick=()=>{
-  view=b.dataset.v;document.querySelectorAll(".f").forEach(x=>x.setAttribute("aria-pressed",x===b));last="";draw(window._s||{});
-});
+  view=b.dataset.v;document.querySelectorAll(".f").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));last="";draw(window._s||{});});
 
 async function answer(ok){
-  $("allow").disabled=$("deny").disabled=true;
+  document.querySelectorAll(".acts button").forEach(b=>b.disabled=true);
   await fetch("/api/answer",{method:"POST",headers:{"Content-Type":"application/json","X-Owner-Token":OT},body:JSON.stringify({approve:ok})});
 }
-$("allow").onclick=()=>answer(true);$("deny").onclick=()=>answer(false);
 
-function holdingTitle(s){return !!s.hold}
+const ICON={flight:"\u2708",stay:"\u{1F3E8}"};
+function item(l,withSource){
+  return `<div class="item"><div class="ico">${ICON[l.kind]||"\u2022"}</div>
+    <b>${esc(l.label)}</b><div class="amt">${esc(l.total||l.charged)}</div>
+    <div class="d">${esc(l.detail||"")}</div>
+    ${withSource&&l.page!=null?`<div class="src">price read from <a href="/api/page/${l.page}" target="_blank" rel="noopener">this checkout page</a></div>`:""}
+    ${l.confirmation?`<div class="src">confirmation <b class="mono">${esc(l.confirmation)}</b></div>`:""}
+    ${Object.entries(l.declined||{}).map(([k,v])=>
+      `<div class="src">already ticked for you: <span class="strike">${esc(k)} ${esc(v)}</span> \u2014 refused</div>`).join("")}</div>`;
+}
+
+function drawAnswer(s){
+  const a=$("answer"), h=s.hold, o=s.outcome;
+  if(h){
+    a.className="panel answer asking";
+    a.innerHTML=`<h2 style="color:var(--warn)">Loop found you a trip</h2>
+      <div class="where">${esc(CITY[h.destination]||h.destination)} \u00b7 12\u201315 March</div>
+      <div class="price">${esc(h.total)}</div>
+      ${h.lines.map(l=>item(l,true)).join("")}
+      ${Object.keys(h.refused||{}).length?`<div class="refused"><b>Why this is less than the page shows.</b>
+        ${Object.entries(h.refused).map(([k,v])=>`${esc(k)} ${esc(v)}`).join(", ")} was already ticked on the
+        checkout page. Loop will not pay for anything you did not ask for.</div>`:""}
+      <div class="left">${esc(h.remaining)} would be left of your budget.</div>
+      ${(h.alternatives||[]).length?`<div class="alt">Rather go elsewhere? ${h.alternatives.map(x=>
+        `${esc(CITY[x.destination]||x.destination)} ${esc(x.total)} (${esc(x.difference)})`).join(" \u00b7 ")}</div>`:""}
+      <div class="acts"><button class="yes" id="allow">Approve ${esc(h.total)}</button><button class="no" id="deny">No thanks</button></div>
+      <div class="fine" style="margin-top:8px">Bound to this exact amount. If a price moves before it is paid,
+        Loop stops and asks you again.</div>`;
+    $("allow").onclick=()=>answer(true);$("deny").onclick=()=>answer(false);
+    return;
+  }
+  if(o&&o.succeeded){
+    a.className="panel answer done";
+    a.innerHTML=`<h2 style="color:var(--ok)">Booked</h2>
+      <div class="where">${esc(CITY[o.destination]||o.destination)} \u00b7 12\u201315 March</div>
+      <div class="price">${esc(o.spent)}</div>
+      ${(o.booked||[]).map(b=>item(b,false)).join("")}
+      <div class="left">${esc(o.under_cap||"")} left of your budget.</div>`;
+    return;
+  }
+  if(o){
+    a.className="panel answer none";
+    a.innerHTML=`<h2 style="color:var(--bad)">Nothing booked</h2>
+      <div style="font-size:15px;margin-bottom:8px">${esc(o.stopped_because||"Loop did not book anything.")}</div>
+      <div class="fine">Nothing was paid. Press \u201cShow me why\u201d to see every option it turned down.</div>`;
+    return;
+  }
+  const busy=s.status==="working";
+  a.className="panel answer";
+  if(busy){
+    const q=(s.entries||[]).filter(e=>e.kind==="quoted").pop();
+    a.innerHTML=`<div class="doing"><span class="dots"></span><span>${q?esc("Checking the real price of "+q.ref+"\u2026"):"Looking for your trip\u2026"}</span></div>
+      <div class="fine" style="margin-top:8px">${(s.network||{}).requests||0} checkout pages read so far.
+      Loop opens every one, because the advertised price is not the price.</div>`;
+  }else{
+    a.innerHTML=`<h2>Ready</h2><div style="font-size:15px">Choose where you would go and what you will spend,
+      then press <b>Find me a trip</b>. Loop checks the real checkout price of every option and comes back
+      to you before it pays anything.</div>`;
+  }
+}
+
 const WORDS={run_started:f=>`Reading your brief: ${f.destinations.join(", ")}, cap ${f.cap}`,
- searched:f=>`Searched ${f.merchant} in ${f.destination} — ${f.found} listings on the page`,
- quoted:f=>`Opened checkout for ${f.ref} ${f.variant||""} — real total ${f.total}` + (f.advertised!==f.total?` (the page advertised ${f.advertised})`:""),
- considered:f=>`Compared ${f.compared} whole trips against your rules — ${f.qualified} are allowed`,
+ searched:f=>`Searched ${f.merchant} in ${f.destination} \u2014 ${f.found} listings on the page`,
+ quoted:f=>`Opened checkout for ${f.ref} ${f.variant||""} \u2014 real total ${f.total}`+(f.advertised!==f.total?` (page advertised ${f.advertised})`:""),
+ considered:f=>`Compared ${f.compared} whole trips against your rules \u2014 ${f.qualified} allowed`,
  chose:f=>`Best by your preference: ${f.destination} at ${f.total}`,
  holding_payment:f=>`Holding ${f.total} and waiting for you`,
  approved:f=>`You approved ${f.total}, bound to this exact trip`,
  declined_by_owner:()=>`You said no. Nothing was paid.`,
- booked:f=>`Paid ${f.merchant} ${f.charged} — confirmation ${f.confirmation}`,
+ booked:f=>`Paid ${f.merchant} ${f.charged} \u2014 confirmation ${f.confirmation}`,
  already_booked:f=>`${f.merchant} already had ${f.confirmation}; not paying twice`,
  payment_blocked:f=>`Stopped at the payment: ${f.reason}`,
  payment_declined:f=>`${f.merchant} declined the card. Not retried.`,
  report_rejected:f=>`Threw the written report away: it used ${f.invented.join(", ")}, which no page quoted`,
  nothing_qualified:()=>`Nothing meets your rules inside the budget`,
  stopped:f=>`Stopped: ${f.why}`,
- run_finished:f=>`Finished — ${f.booked} paid, ${f.spent} spent`};
+ run_finished:f=>`Finished \u2014 ${f.booked} paid, ${f.spent} spent`};
 
 function draw(s){
   $("status").textContent=s.status||"idle";$("status").style.color=COLOUR[s.status]||"var(--t1)";
-  $("brief").textContent=s.brief||"Set the rules on the left, then send Loop.";
+  $("brief").textContent=s.brief||"Tell Loop where you would like to go.";
   $("clock").textContent=s.elapsed?s.elapsed+"s":"";
   const busy=["working","waiting for you"].includes(s.status);
   $("go").disabled=busy;
-  if(!busy&&s.status!=="idle")$("note").textContent="Run again whenever you like.";
+  if(!busy&&s.status&&s.status!=="idle")$("note").textContent="Run again whenever you like.";
+  const WHAT={idle:"Ready when you are.",working:"Reading the real checkout pages.",
+    "waiting for you":"I need your go-ahead before I pay.",booked:"Booked. Happy vacation, boss!",
+    "nothing booked":"I did not book anything.",error:"Something went wrong."};
+  $("says").textContent=(s.hold?`${s.hold.total} all in. Approve?`:WHAT[s.status])||"";
 
-  const E=s.entries||[];
-  $("feed").innerHTML=E.map(e=>{const w=WORDS[e.kind];return w?`<div><span class="t mono">${e.at}s</span>${esc(w(e))}</div>`:""})
-    .filter(Boolean).reverse().join("")||'<div class="fine">Nothing yet.</div>';
+  drawAnswer(s);
+  if($("proof").hidden)return;
 
-  const quotes=E.filter(e=>e.kind==="quoted"), con=E.filter(e=>e.kind==="considered").pop();
-  const n=s.network||{};
+  const E=s.entries||[],n=s.network||{};
   $("stages").innerHTML=(s.stages||[]).map((st,i)=>
     `<div class="stg ${st.done?"done":""} ${i===s.stage_now&&!st.done?"now":""}"><b>${i+1}</b>${esc(st.what)}</div>`).join("");
-  if(holdingTitle(s)){$("pageTitle").firstChild.textContent="The pages your money is for ";
-    $("pageHint").textContent="These are the exact checkout pages the two prices were read from.";}
-  else{$("pageTitle").firstChild.textContent="The page Loop is on ";
-    $("pageHint").textContent="This is the page as Loop received it, kept exactly as it arrived.";}
+  $("feed").innerHTML=E.map(e=>{const w=WORDS[e.kind];return w?`<div><span class="t mono">${e.at}s</span>${esc(w(e))}</div>`:""})
+    .filter(Boolean).reverse().join("")||'<div class="fine">Nothing yet.</div>';
+  const quotes=E.filter(e=>e.kind==="quoted"),con=E.filter(e=>e.kind==="considered").pop();
   const paid=E.filter(e=>e.kind==="booked"||e.kind==="already_booked");
   $("kpis").innerHTML=
     `<div class="kpi"><span class="fine">Checkout pages read</span><b>${quotes.length}</b></div>`+
@@ -262,79 +325,52 @@ function draw(s){
     `<div class="kpi"><span class="fine">Wall clock</span><b>${s.elapsed||0}s</b><span class="fine">no model yet: no tokens</span></div>`;
   $("counts").textContent=s.elapsed?`${s.elapsed}s elapsed`:"";
 
-  const h=s.hold;$("holdCard").hidden=!h;
-  if(h){$("holdAmt").textContent=h.total;
-    $("holdLines").innerHTML=h.lines.map(l=>
-      `<div class="ev"><b>${esc(l.total)}</b> &nbsp;${esc(l.merchant)} · ${esc(l.label)}
-       <br><span class="fine">read from <a href="/api/page/${l.page}" target="_blank" rel="noopener">this page</a> ·
-       ${esc((l.source||"").split("/").pop().slice(0,60))}</span>
-       ${Object.entries(l.declined||{}).map(([k,v])=>
-         `<div class="fine">the page had already ticked <span class="strike">${esc(k)} ${esc(v)}</span> — not paying it</div>`).join("")}
-       </div>`).join("")
-      +(Object.keys(h.refused||{}).length?`<div class="refused"><b>Why this is less than the page shows.</b>
-        ${Object.entries(h.refused).map(([k,v])=>`${esc(k)} ${esc(v)}`).join(", ")} ${Object.keys(h.refused).length>1?"were":"was"}
-        already ticked on the checkout page. Loop is not paying for anything you did not ask for, so the
-        total on screen there is higher than the amount you are approving.</div>`:"");
-    $("holdAlts").textContent=h.alternatives.length?"Close alternatives: "+h.alternatives.map(a=>`${a.destination} ${a.total} (${a.difference})`).join(" · "):"";
-    $("holdRem").textContent=`${h.remaining} would be left under your cap.`;
-    $("allow").disabled=$("deny").disabled=false;}
+  const focus=s.focus||[],holding=!!s.hold;
+  const pick=holding?(focus[tab]||focus[0]):focus[0];
+  $("tabs").innerHTML=holding?focus.map((f,i)=>
+    `<button type="button" class="tb" data-i="${i}" aria-pressed="${i===tab}">${esc(f.label)}
+      <small>${esc(f.total)} \u00b7 the page this price came from</small></button>`).join(""):"";
+  document.querySelectorAll(".tb").forEach(b=>b.onclick=()=>{tab=+b.dataset.i;last="";draw(window._s)});
+  if(pick&&pick.page!=null&&$("viewer").dataset.n!==String(pick.page)){
+    $("viewer").dataset.n=String(pick.page);$("viewer").src="/api/page/"+pick.page;}
+  $("pageUrl").textContent=pick?decodeURIComponent(pick.source||""):"Nothing open yet.";
+  $("pageTitleTxt").textContent=holding?"The pages your money is for":"The page Loop is on";
+  $("pageHint").textContent=holding?"These are the exact checkout pages the two prices were read from."
+                                   :"The page exactly as Loop received it.";
+  $("pageNote").textContent=holding?"":(s.page?`page ${(s.page.n||0)+1} of ${n.requests}`:"");
+  $("pageList").innerHTML=(s.pages||[]).slice().reverse().slice(0,12).map(p=>
+    `<div><span class="t">${p.at}s</span>${esc(p.merchant)}<span>${esc(decodeURIComponent(p.url.split("/").pop()).slice(0,48))}</span><span class="ms">${p.ms} ms</span></div>`).join("");
 
   const rows=con?con.options:[];
   const bad={};rows.forEach(r=>r.blocked_by.forEach(b=>bad[b]=(bad[b]||0)+1));
-  const worst=Object.entries(bad).sort((a,b)=>b[1]-a[1]);
-  const mx=Math.max(1,...worst.map(w=>w[1]));
-  $("bars").innerHTML=worst.map(([rule,n])=>`<div><span class="rule">${esc(rule)}</span><i style="width:${n/mx*180}px"></i><span class="fine">${n} trips</span></div>`).join("");
+  const worst=Object.entries(bad).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...worst.map(w=>w[1]));
+  $("bars").innerHTML=worst.map(([rule,c])=>`<div><span class="rule">${esc(rule)}</span><i style="width:${c/mx*180}px"></i><span class="fine">${c} trips</span></div>`).join("");
   $("decisionNote").textContent=rows.length?`${rows.length} combinations`:"";
-
   const shown=rows.filter(r=>view==="all"?true:view==="kept"?!r.blocked_by.length:r.blocked_by.length)
                   .sort((a,b)=>(a.rank||9e9)-(b.rank||9e9)||a.cents-b.cents).slice(0,200);
   $("table").innerHTML=rows.length?`<thead><tr><th></th><th>Where</th><th>Flight</th><th>Stay</th><th>Total</th><th>Verdict</th></tr></thead><tbody>`+
     shown.map(r=>`<tr class="${r.rank===1?"pick":r.blocked_by.length?"out":""}">
-      <td>${r.rank?`<span class="rank">${r.rank}</span>`:""}</td>
-      <td>${esc(r.destination)}</td>
+      <td>${r.rank?`<span class="rank">${r.rank}</span>`:""}</td><td>${esc(CITY[r.destination]||r.destination)}</td>
       <td>${esc(r.flight_label||r.flight)}<div class="fine num">${esc(r.flight_total)}</div></td>
-      <td>${esc(r.stay_label||r.stay)}<div class="fine num">${esc(r.stay_total)}${r.rating?" · rated "+r.rating:""}</div></td>
+      <td>${esc(r.stay_label||r.stay)}<div class="fine num">${esc(r.stay_total)}${r.rating?" \u00b7 rated "+r.rating:""}</div></td>
       <td class="num"><b>${esc(r.total)}</b></td>
       <td>${r.blocked_by.length?r.blocked_by.map(b=>`<span class="rule">${esc(b)}</span>`).join("")+`<div class="fine">${esc(r.why)}</div>`
-        :`<span class="ok">allowed</span>${r.rank===1?' <b class="ok">· chosen</b>':""}${(r.warnings||[]).map(w=>`<div class="warn fine">${esc(w)}</div>`).join("")}`}</td>
-    </tr>`).join("")+"</tbody>":'<tbody><tr><td class="fine">Nothing compared yet.</td></tr></tbody>';
-
-  const WHAT={idle:"Ready when you are.",working:"Reading the real checkout pages.",
-    "waiting for you":"I need your go-ahead before I pay.",booked:"Booked. Happy vacation, boss!",
-    "nothing booked":"I did not book anything.",error:"Something went wrong."};
-  $("says").textContent=(s.hold?`${s.hold.total} all in. Approve?`:WHAT[s.status])||"";
-
-  const focus=s.focus||[];
-  const holding=!!s.hold;
-  if(holding&&window._tab===undefined)window._tab=0;
-  if(!holding)window._tab=undefined;
-  const pick=holding?(focus[window._tab||0]||focus[0]):focus[0];
-  $("tabs").innerHTML=holding?focus.map((f,i)=>
-    `<button type="button" class="tb" data-i="${i}" aria-pressed="${i===(window._tab||0)}">
-      ${esc(f.label)}<small>${esc(f.total)} · the page this price came from</small></button>`).join(""):"";
-  document.querySelectorAll(".tb").forEach(b=>b.onclick=()=>{window._tab=+b.dataset.i;last="";draw(window._s)});
-  if(pick&&pick.page!=null&&$("viewer").dataset.n!==String(pick.page)){
-    $("viewer").dataset.n=String(pick.page);$("viewer").src="/api/page/"+pick.page;}
-  $("pageUrl").textContent=pick?decodeURIComponent(pick.source||""):"Nothing open yet.";
-  $("pageNote").textContent=holding?"the pages your money is for":(s.page?`${s.page.merchant} · page ${(s.page.n||0)+1} of ${s.network.requests}`:"");
-  $("pageList").innerHTML=(s.pages||[]).slice().reverse().slice(0,14).map(p=>
-    `<div><span class="t">${p.at}s</span>${esc(p.merchant)}<span>${esc(decodeURIComponent(p.url.split("/").pop()).slice(0,54))}</span><span class="ms">${p.ms} ms</span></div>`).join("");
+        :`<span class="ok">allowed</span>${r.rank===1?' <b class="ok">\u00b7 chosen</b>':""}`}</td></tr>`).join("")+"</tbody>"
+    :'<tbody><tr><td class="fine">Nothing compared yet.</td></tr></tbody>';
 
   const sc=s.scorecard;$("scoreCard").hidden=!sc;
-  if(sc){const card=$("scoreCard");
-    card.className="panel score "+(sc.correct===true?"good":sc.correct===false?"bad":"unknown");
-    $("verdict").textContent=(sc.correct===true?"✓ ":sc.correct===false?"✗ ":"? ")+sc.verdict;
+  if(sc){$("scoreCard").className="panel score "+(sc.correct===true?"good":sc.correct===false?"bad":"unknown");
+    $("verdict").textContent=(sc.correct===true?"\u2713 ":sc.correct===false?"\u2717 ":"? ")+sc.verdict;
     $("verdict").style.color=sc.correct===true?"var(--ok)":sc.correct===false?"var(--bad)":"var(--t1)";
     $("sExpected").textContent=sc.expected||"-";$("sActual").textContent=sc.actual||"-";
     $("sRegret").textContent=sc.regret||"-";$("sDetail").textContent=sc.detail||"";}
-
   const o=s.outcome;$("reportCard").hidden=!o;
   if(o)$("report").textContent=o.report||o.stopped_because||"";
 }
 
 async function poll(){
   try{const s=await (await fetch("/api/state",{cache:"no-store"})).json();
-    window._s=s;const sig=JSON.stringify([s.status,s.entries.length,s.hold,s.outcome]);
+    window._s=s;const sig=JSON.stringify([s.status,(s.entries||[]).length,s.hold,s.outcome,$("proof").hidden,tab]);
     if(sig!==last){last=sig;draw(s)}else{$("clock").textContent=s.elapsed?s.elapsed+"s":""}}
   catch(e){$("status").textContent="console offline";$("status").style.color="var(--bad)"}
 }
