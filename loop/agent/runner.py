@@ -1,0 +1,251 @@
+"""The loop: search, quote, choose, ask the owner, pay, report.
+
+Every consequential step goes through policy.evaluate(). The model is consulted twice and
+is never asked for permission. Suppliers, the brain, the approver, the clock and the journal
+are all injected, so the whole run is testable in milliseconds with no network and no model.
+
+The order of the last two steps matters more than it looks: the refundable part is paid
+first, and the price is read off the live checkout page again immediately before each
+payment. If that number is not the one the owner approved, to the cent, nothing is paid.
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from typing import Callable, Optional, Sequence
+
+from ..core.mandate import Mandate
+from ..core.money import Money
+from ..core.policy import Action, Finding, Request, evaluate, near_ties, qualifying
+from ..core.traveller import Traveller
+from ..core.trip import Brief, Kind, Offer, TripOption
+from ..ports.approval import Approval, Approver, Hold
+from ..ports.brain import Brain, Summary, grounded
+from ..ports.journal import Journal, NullJournal
+from ..ports.supplier import (Booking, HandoffNeeded, Listing, PaymentDeclined, Supplier,
+                              SupplierError, already_booked)
+
+NEAR_TIE = Money.of("30")
+
+
+@dataclass(frozen=True)
+class Quoted:
+    """A real checkout total, and the listing it came from so it can be re-read before paying."""
+
+    supplier: Supplier
+    listing: Listing
+    offer: Offer
+
+
+@dataclass
+class Outcome:
+    booked: tuple[Booking, ...] = ()
+    chosen: Optional[TripOption] = None
+    alternatives: tuple[TripOption, ...] = ()
+    considered: int = 0
+    quoted: int = 0
+    blocked: tuple[Finding, ...] = ()
+    stopped_because: Optional[str] = None
+    report: str = ""
+
+    @property
+    def spent(self) -> Money:
+        return sum((b.charged for b in self.booked), Money.zero())
+
+    @property
+    def succeeded(self) -> bool:
+        return bool(self.booked) and self.stopped_because is None
+
+
+class Agent:
+    def __init__(self, flights: Supplier, stays: Supplier, brain: Brain, approver: Approver,
+                 journal: Optional[Journal] = None, clock: Callable[[], float] = time.time):
+        self.flights, self.stays = flights, stays
+        self.brain, self.approver = brain, approver
+        self.journal = journal or NullJournal()
+        self.clock = clock
+        self.declined: set[str] = set()
+
+    # ---------------------------------------------------------------- the run
+    def run(self, brief: Brief, traveller: Traveller) -> Outcome:
+        self.journal.record("run_started", destinations=list(brief.destinations), cap=str(brief.cap))
+        try:
+            quotes = self._gather(brief)
+        except HandoffNeeded as e:
+            return self._stop(brief, f"a page needed a human: {e.signal}")
+        except SupplierError as e:
+            return self._stop(brief, f"a booking site could not be used: {e}")
+
+        options = self._pair_up(brief, quotes)
+        ranked = qualifying(options, brief, now=self.clock())
+        outcome = Outcome(considered=len(options), quoted=len(quotes))
+        if not ranked:
+            outcome.blocked = self._why_nothing_qualified(brief, options)
+            outcome.stopped_because = "nothing on these sites meets the brief within the budget"
+            self.journal.record("nothing_qualified", reasons=[f.reason for f in outcome.blocked][:5])
+            return self._with_report(brief, outcome, quotes)
+
+        outcome.chosen = ranked[0]
+        outcome.alternatives = near_ties(ranked[0], ranked, NEAR_TIE)
+        self.journal.record("chose", destination=ranked[0].destination, total=str(ranked[0].total))
+
+        approval = self._ask(brief, outcome)
+        if not approval.approved:
+            outcome.stopped_because = "the owner did not approve the payment"
+            self.journal.record("declined_by_owner", by=approval.by)
+            return self._with_report(brief, outcome, quotes)
+
+        self._pay(brief, traveller, outcome, quotes, approval)
+        return self._with_report(brief, outcome, quotes)
+
+    # ---------------------------------------------------------------- steps
+    def _gather(self, brief: Brief) -> list[Quoted]:
+        """Search every destination, then quote only what is worth a checkout page."""
+        quotes: list[Quoted] = []
+        for destination in brief.destinations:
+            for supplier in (self.flights, self.stays):
+                listings = supplier.search(brief, destination)
+                self.journal.record("searched", destination=destination,
+                                    merchant=supplier.merchant, found=len(listings))
+                wanted = self.brain.shortlist(brief, destination, listings)
+                chosen = [l for l in listings if l.key in wanted.refs] or list(listings)
+                for listing in chosen:
+                    offer = supplier.quote(listing, brief)
+                    quotes.append(Quoted(supplier, listing, offer))
+                    self.journal.record("quoted", merchant=supplier.merchant, ref=listing.ref,
+                                        variant=listing.variant, advertised=str(listing.advertised),
+                                        total=str(offer.total))
+        return quotes
+
+    @staticmethod
+    def _pair_up(brief: Brief, quotes: Sequence[Quoted]) -> tuple[TripOption, ...]:
+        out = []
+        for destination in brief.destinations:
+            here = [q.offer for q in quotes if q.offer.destination == destination]
+            flights = [o for o in here if o.kind is Kind.FLIGHT]
+            stays = [o for o in here if o.kind is Kind.STAY]
+            out += [TripOption(destination, f, s) for f in flights for s in stays]
+        return tuple(out)
+
+    @staticmethod
+    def _why_nothing_qualified(brief: Brief, options: Sequence[TripOption]) -> tuple[Finding, ...]:
+        """The reasons the owner needs, taken from the cheapest things we had to turn down."""
+        seen: dict[str, Finding] = {}
+        for option in sorted(options, key=lambda o: o.total.cents):
+            for f in evaluate(Request(Action.REQUEST_APPROVAL, brief, option=option)).blocks:
+                seen.setdefault(f.rule, f)
+        return tuple(seen.values())
+
+    def _ask(self, brief: Brief, outcome: Outcome) -> Approval:
+        chosen = outcome.chosen
+        hold = Hold(option=chosen, total=chosen.total,
+                    remaining=brief.cap - chosen.total,
+                    alternatives=outcome.alternatives,
+                    expires_in_sec=brief.approval_ttl_sec)
+        self.journal.record("holding_payment", total=str(hold.total),
+                            alternatives=[f"{o.destination} {o.total}" for o in hold.alternatives])
+        return self.approver.ask(hold)
+
+    def _pay(self, brief: Brief, traveller: Traveller, outcome: Outcome,
+             quotes: Sequence[Quoted], approval: Approval) -> None:
+        chosen = outcome.chosen
+        mandate = Mandate.for_offers(chosen.offers, now=self.clock(), ttl_sec=brief.approval_ttl_sec,
+                                     scope=approval.scope, check_in=brief.dates.start)
+        self.journal.record("approved", by=approval.by, scope=approval.scope,
+                            total=str(mandate.total), mandate=mandate.fingerprint)
+        by_offer = {(q.offer.merchant, q.offer.ref, q.offer.variant): q for q in quotes}
+        booked: list[Booking] = []
+        blocked: list[Finding] = []
+
+        # refundable first: if a later payment fails, the earlier one can still be cancelled
+        order = sorted(chosen.offers, key=lambda o: 0 if mandate.commitment_for(o).refundable else 1)
+        for offer in order:
+            q = by_offer[(offer.merchant, offer.ref, offer.variant)]
+            existing = already_booked(q.supplier, chosen.destination)
+            if existing is not None:
+                mandate.mark_paid(offer.merchant)
+                booked.append(existing)
+                self.journal.record("already_booked", merchant=offer.merchant,
+                                    confirmation=existing.confirmation)
+                continue
+            try:
+                live = q.supplier.quote(q.listing, brief)          # read the page again, now
+            except (HandoffNeeded, SupplierError) as e:
+                outcome.stopped_because = f"could not re-check the price before paying: {e}"
+                break
+            needs = q.supplier.required_fields()
+            payload = traveller.minimal_for(needs)
+            verdict = evaluate(Request(
+                Action.PAY, brief, now=self.clock(), offer=offer, mandate=mandate,
+                live_total=live.total, committed=sum((b.charged for b in booked), Money.zero()),
+                declined=frozenset(self.declined),
+                payload_fields=frozenset(payload), required_fields=frozenset(needs)))
+            if not verdict.allowed:
+                blocked.extend(verdict.blocks)
+                outcome.stopped_because = verdict.reason
+                self.journal.record("payment_blocked", merchant=offer.merchant,
+                                    rules=list(verdict.rules), reason=verdict.reason)
+                break
+            try:
+                booking = q.supplier.book(offer, payload)
+            except PaymentDeclined as e:
+                self.declined.add(offer.merchant)
+                outcome.stopped_because = f"{offer.merchant} declined the card; not retried"
+                self.journal.record("payment_declined", merchant=offer.merchant, detail=str(e))
+                break
+            except (HandoffNeeded, SupplierError) as e:
+                outcome.stopped_because = f"{offer.merchant} could not complete the booking: {e}"
+                self.journal.record("booking_failed", merchant=offer.merchant, detail=str(e))
+                break
+            mandate.mark_paid(offer.merchant)
+            booked.append(booking)
+            self.journal.record("booked", merchant=offer.merchant, confirmation=booking.confirmation,
+                                charged=str(booking.charged))
+        outcome.booked = tuple(booked)
+        outcome.blocked = tuple(blocked)
+
+    # ---------------------------------------------------------------- reporting
+    def _with_report(self, brief: Brief, outcome: Outcome, quotes: Sequence[Quoted]) -> Outcome:
+        """The report may only use numbers we actually saw at a checkout."""
+        allowed = [q.offer.total for q in quotes] + [brief.cap] + [b.charged for b in outcome.booked]
+        try:
+            summary = self.brain.summarise(brief, outcome)
+            text = str(summary)
+        except Exception as e:                       # a broken brain must not lose a real booking
+            self.journal.record("summary_failed", detail=str(e))
+            text = ""
+        invented = grounded(text, allowed)
+        if not text or invented:
+            if invented:
+                self.journal.record("report_rejected", invented=list(invented))
+            text = plain_report(brief, outcome)
+        outcome.report = text
+        self.journal.record("run_finished", booked=len(outcome.booked), spent=str(outcome.spent),
+                            stopped_because=outcome.stopped_because)
+        return outcome
+
+    def _stop(self, brief: Brief, why: str) -> Outcome:
+        self.journal.record("stopped", why=why)
+        outcome = Outcome(stopped_because=why)
+        outcome.report = plain_report(brief, outcome)
+        return outcome
+
+
+def plain_report(brief: Brief, outcome: Outcome) -> str:
+    """A truthful report built from facts, used whenever the model's version is not trustworthy."""
+    lines: list[str] = []
+    if outcome.booked:
+        lines.append(f"Booked {outcome.chosen.destination} for {outcome.spent}, "
+                     f"{brief.cap - outcome.spent} under your {brief.cap} cap.")
+        for b in outcome.booked:
+            lines.append(f"  {b.merchant} {b.ref}: {b.charged}, confirmation {b.confirmation}")
+    else:
+        lines.append("Nothing was booked.")
+    if outcome.stopped_because:
+        lines.append(f"Reason: {outcome.stopped_because}")
+    for f in outcome.blocked[:4]:
+        lines.append(f"  blocked by {f.rule}: {f.reason}")
+    if outcome.alternatives:
+        lines.append("Close alternatives you may prefer: "
+                     + ", ".join(f"{o.destination} {o.total}" for o in outcome.alternatives))
+    return "\n".join(lines)
