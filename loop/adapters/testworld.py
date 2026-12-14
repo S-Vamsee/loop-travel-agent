@@ -160,7 +160,7 @@ class TestWorldSupplier:
             carry_on = True
         return Offer(supplier=self.name, merchant=self.merchant, kind=Kind.FLIGHT, ref=listing.ref,
                      destination=listing.destination, total=amount, label=listing.label,
-                     carry_on_included=carry_on, overnight_layover=listing.overnight_layover,
+                     variant=listing.variant, carry_on_included=carry_on, overnight_layover=listing.overnight_layover,
                      extras=extras)
 
     def _quote_stay(self, listing: Listing, brief: Brief) -> Offer:
@@ -182,7 +182,7 @@ class TestWorldSupplier:
                       if on_page else listing.cancel_until)
         return Offer(supplier=self.name, merchant=self.merchant, kind=Kind.STAY, ref=listing.ref,
                      destination=listing.destination, total=Money.of(found.group(1)),
-                     label=f"{listing.label} ({rate})", private_room=listing.private_room,
+                     label=f"{listing.label} ({rate})", variant=rate, private_room=listing.private_room,
                      cancel_until=cancel, rating=listing.rating, safety=listing.safety, extras={})
 
     def _rate_for(self, listing: Listing, brief: Brief) -> str:

@@ -50,7 +50,7 @@ class FakeSupplier:
             total = total + self.price_change_by
         return Offer(
             supplier=self.name, merchant=self.merchant, kind=self.kind, ref=listing.ref,
-            destination=listing.destination, total=total, label=listing.label,
+            destination=listing.destination, total=total, label=listing.label, variant=listing.variant,
             carry_on_included=listing.carry_on_included, overnight_layover=listing.overnight_layover,
             private_room=listing.private_room, cancel_until=listing.cancel_until,
             rating=listing.rating, safety=listing.safety, extras={},

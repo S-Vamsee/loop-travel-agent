@@ -89,6 +89,7 @@ class Offer:
     destination: str
     total: Money
     label: str = ""
+    variant: str = ""                    # which fare or rate this quote is for
     # flight facts
     carry_on_included: Optional[bool] = None
     overnight_layover: Optional[bool] = None
