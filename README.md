@@ -10,7 +10,7 @@ It runs entirely on your own machine. There is no hosted demo and no public URL 
 ```
 git clone https://github.com/S-Vamsee/loop-travel-agent && cd loop-travel-agent
 pip install -r requirements.txt
-python -m pytest                     # 234 passed, 4 skipped
+python -m pytest                     # 243 passed, 4 skipped
 python -m loop.ui.server             # then open http://127.0.0.1:8900
 ```
 
@@ -32,27 +32,37 @@ they are offered as alternatives rather than discarded silently.
 The agent is measured against three ways of choosing what to open. The only difference between them
 is **which checkout pages get opened**; the rules, the payment and the approval are identical.
 
-| How it chooses what to open | Right, out of 20 briefs | Checkout pages | Money lost | Time | Model cost |
-|---|---|---|---|---|---|
-| **Open every result** (default) | **20 / 20** | 1,650 | **$0.00** | 39 s | — |
-| Only the 4 cheapest *advertised* | 5 / 20 | 712 | **$302.65** | 14 s | — |
-| Let the model choose | 17 / 20 | 921 | $24.00 | 316 s | $0.0211 |
+| How it chooses what to open | Right, out of 20 briefs | Checkout pages | Money lost | Time | Model cost | Full results |
+|---|---|---|---|---|---|---|
+| **Open every result** (default) | **20 / 20** | 1,650 | **$0.00** | 54 s | — | [`dryrun-baseline.json`](dryrun-baseline.json) |
+| Only the 4 cheapest *advertised* | 5 / 20 | 712 | **$302.65** | 16 s | — | [`dryrun-thrifty.json`](dryrun-thrifty.json) |
+| Let the model choose | 19 / 20 | 913 | $15.76 | 334 s | $0.0209 | [`dryrun-model.json`](dryrun-model.json) |
+
+Every row is a saved file in this repository, brief by brief: what the oracle expected, what Loop
+did, what it cost and how long it took. Nothing in this table is a number you have to take on trust.
 
 Sorting by the advertised price loses money on **15 of 20 briefs**. It picks the Basic fare at $109,
-then pays $70 of bag fees at checkout, and ends up $15 worse off than the Main fare it rejected.
-That is the whole thesis of this project, measured.
+then pays $70 of bag fees at checkout, and ends up $15 worse off than the Main fare it rejected. Its
+worst single brief is **$77.65** off the best trip. That is the whole thesis of this project,
+measured.
 
-The model is the interesting middle: **44% fewer page loads and still right 17 times out of 20**. It
-loses the other three the same way each time — it drops a 1-stop Portland fare at $171 for a nonstop
-at $179, which costs $8. A defensible human judgement that is still a worse trip, so **opening
-everything stays the default**.
+The model is the interesting middle: **45% fewer page loads, and right 19 times out of 20**.
+
+**It is also the only part of this that does not repeat.** The other two rows are deterministic —
+run them again and you get the same table. The model row does not: two runs of the same twenty
+briefs scored **19/20 ($15.76 lost)** and **17/20 ($24.00 lost)**, failing on different briefs each
+time. Both times it was wrong in the same *way* — passing over a cheaper itinerary that met every
+requirement for a more obvious one — and both times the gate still held the cap, the refund rule and
+the approval. So the model is worth having and is **not** the default: a judgement that changes
+between runs should not decide how your money is spent, and the row above is one sample, not a
+promise.
 
 Reproduce any row:
 
 ```
 python -m loop.eval.dryrun                  # open everything
 python -m loop.eval.dryrun --brain thrifty  # cheapest four by advertised price
-python -m loop.eval.dryrun --brain model    # needs OPENAI_API_KEY
+python -m loop.eval.dryrun --brain model    # needs OPENAI_API_KEY; will not match exactly
 ```
 
 ## The test world
@@ -96,7 +106,8 @@ loop/eval      the recorded world, the independent oracle, the scorer, the dry r
 loop/ui        the console on 127.0.0.1:8900
 ```
 
-3,548 lines of it, against 2,523 lines of tests.
+3,560 lines of it, against 2,589 lines of tests. Both numbers come from
+`python tools/count_lines.py`, and a test fails the build if this line drifts away from them.
 
 **Everything a merchant could lie about crosses one typed boundary.** `search()` returns a `Listing`
 and its *advertised* price; `quote()` returns an `Offer` and the *real* checkout total. Two types,
@@ -237,4 +248,4 @@ and 3/3 held-out, and completed one live owner-approved booking of $666.88, veri
 sites' own ledgers.
 
 Everything above is the rebuild that followed: ports and adapters, one policy gate with a
-coverage meta-test, an independent oracle, and 234 tests.
+coverage meta-test, an independent oracle, and 243 tests.
