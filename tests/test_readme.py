@@ -62,3 +62,29 @@ def test_the_test_count_in_the_readme_is_the_real_one():
     real = sum(int(n) for n in re.findall(r"^\S+\.py: (\d+)$", out, re.M))
     assert abs(claimed - real) <= 4, \
         f"the README promises {claimed} passing tests; pytest collects {real}"
+
+
+def test_the_held_out_set_is_never_quietly_merged_into_the_tuning_set():
+    """Its whole value is that the agent was not tuned against it. Keep them apart."""
+    from loop.eval.dryrun import BRIEFS, HELD_OUT
+    tuning = {n for n, _, _ in BRIEFS}
+    held = {n for n, _, _ in HELD_OUT}
+    assert not (tuning & held), f"these briefs are in both sets: {sorted(tuning & held)}"
+    assert all(n.startswith("h-") for n in held), "held-out briefs are named h-… so they stand out"
+    assert len(held) >= 8, "too few held-out briefs to mean anything"
+
+
+def test_the_held_out_result_in_the_readme_matches_its_saved_file():
+    saved = json.loads((ROOT / "dryrun-heldout.json").read_text(encoding="utf-8"))
+    got = sum(1 for r in saved["results"] if r["correct"] is True)
+    claimed = re.search(r"\*\*\[(\d+) / (\d+)\]\(dryrun-heldout\.json\)", README)
+    assert claimed, "the README should link the held-out results"
+    assert (int(claimed.group(1)), int(claimed.group(2))) == (got, len(saved["results"]))
+
+
+def test_ci_runs_both_brief_sets():
+    """A workflow that only runs the briefs we tuned on proves less than it looks."""
+    ci = (ROOT / ".github" / "workflows" / "evals.yml").read_text(encoding="utf-8")
+    assert "--set tuning" in ci and "--set heldout" in ci
+    assert "premise_check" in ci, "CI should fail if the advertised price stops being a trap"
+    assert "python -m pytest" in ci

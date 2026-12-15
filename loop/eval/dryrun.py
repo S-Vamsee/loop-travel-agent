@@ -106,6 +106,41 @@ BRIEFS: list[tuple[str, str, Brief]] = [
 ]
 
 
+# --------------------------------------------------------------------------- held out
+# These are never looked at while tuning anything. The twenty above shaped the world, the
+# oracle and the agent, so they are a measure of how well this was fitted to them. These
+# were written afterwards, from the owner's side only, and run just before a release: if
+# the agent is right on the twenty and wrong on these, the twenty taught it nothing general.
+#
+# The rule for this list: when one of them fails, fix the agent, never the brief. Moving a
+# held-out brief into the tuning set destroys the only thing it was for.
+HELD_OUT: list[tuple[str, str, Brief]] = [
+    ("h-weekend-cap", "a round number cap nobody designed the prices around",
+     brief(cap=Money.of("750"))),
+    ("h-two-cities", "two cities that were never compared head to head",
+     brief(destinations=("LAS", "PDX"), cap=Money.of("1000"))),
+    ("h-rating-tight", "the best-rated stay, under a cap that rules most of them out",
+     brief(prefer=Preference.RATING, cap=Money.of("800"))),
+    ("h-safety-cheap", "the safest area a small budget can buy",
+     brief(prefer=Preference.SAFETY, cap=Money.of("850"))),
+    ("h-no-vegas", "every city except the one with the resort-fee trap",
+     brief(destinations=("LAX", "SAN", "SMF", "PHX", "PDX"))),
+    ("h-dorm-ok-cheap", "a dorm bed is fine and the budget is tiny",
+     brief(private_room=False, refundable_stay=False, cap=Money.of("400"))),
+    ("h-city-cap-bites", "a per-city budget that rules out the city that would have won",
+     brief(cap=Money.of("1200"), city_caps={"SAN": Money.of("500")})),
+    ("h-one-dollar-over", "a dollar under the cheapest trip there is",
+     brief(destinations=("LAS",), cap=Money.of("733.65"), refundable_stay=True)),
+    ("h-everything-allowed", "no requirements, every city, a huge cap",
+     brief(cap=Money.of("5000"), carry_on=False, private_room=False,
+           refundable_stay=False, no_overnight_layover=False)),
+    ("h-phoenix-refundable", "Phoenix, where the refundable room costs nearly twice the rest",
+     brief(destinations=("PHX",), cap=Money.of("900"))),
+]
+
+SETS = {"tuning": BRIEFS, "heldout": HELD_OUT, "all": BRIEFS + HELD_OUT}
+
+
 @dataclass
 class Result:
     name: str
@@ -216,6 +251,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Run every brief and mark it against the oracle.")
     ap.add_argument("--brain", default="everything", choices=("everything", "thrifty", "model"))
     ap.add_argument("--only", default="", help="only briefs whose name contains this")
+    ap.add_argument("--set", default="tuning", choices=tuple(SETS),
+                    help="tuning (the twenty), heldout (never used for tuning), or all")
+    ap.add_argument("--markdown", default="", help="also write a markdown table here, for CI")
     ap.add_argument("--json", default="", help="write the results to this file")
     args = ap.parse_args(argv)
 
@@ -223,8 +261,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("no recorded world: run python record_snapshot.py first")
         return 2
     snapshot = Snapshot.load(SNAPSHOT)
-    chosen = [(n, w, b) for n, w, b in BRIEFS if args.only in n]
-    print(f"{len(chosen)} briefs, {args.brain} brain, against the recorded world "
+    chosen = [(n, w, b) for n, w, b in SETS[args.set] if args.only in n]
+    print(f"{len(chosen)} {args.set} briefs, {args.brain} brain, against the recorded world "
           f"({len(snapshot.destinations)} cities)\n")
     head = (f"{'brief':<16} {'mark':<6} {'the oracle expected':<34} {'what Loop did':<34} "
             f"{'regret':>8} {'quotes':>5} {'trips':>6} {'time':>7}")
@@ -260,6 +298,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"\nWRONG  {r.name}: {r.why}\n       expected {r.expected}\n       got      {r.actual}")
     for r in unknown:
         print(f"\n?      {r.name}: {r.verdict}")
+
+    if args.markdown:
+        rows = ["| brief | | the oracle expected | what Loop did | lost |",
+                "|---|---|---|---|---|"]
+        for r in results:
+            mark = {True: "ok", False: "**WRONG**", None: "?"}[r.correct]
+            rows.append(f"| `{r.name}` | {mark} | {r.expected} | {r.actual} | {r.regret} |")
+        lost = sum(int(round(float(r.regret.replace("$", "").replace(",", "")) * 100))
+                   for r in results if r.regret != "-")
+        head = (f"### {args.set} briefs · {args.brain} brain\n\n"
+                f"**{right}/{len(results)} matched the independent oracle** · "
+                f"${lost / 100:,.2f} lost · {sum(r.quoted for r in results)} checkout pages · "
+                f"{sum(r.seconds for r in results):.0f}s\n\n")
+        body = head + "\n".join(rows) + "\n"
+        if wrong:
+            body += "\n" + "\n".join(f"- **{r.name}** — {r.why}  \n  expected `{r.expected}`, "
+                                      f"got `{r.actual}`" for r in wrong) + "\n"
+        pathlib.Path(args.markdown).write_text(body, encoding="utf-8")
+        print(f"markdown written to {args.markdown}")
 
     if args.json:
         pathlib.Path(args.json).write_text(json.dumps(

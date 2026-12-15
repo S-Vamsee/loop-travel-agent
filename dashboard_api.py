@@ -3,7 +3,6 @@ approvals file and smol's billing API. Also POST /api/approvals/<id> and POST /a
 import dataclasses
 import json
 import secrets
-import claude_usage
 import os
 import statistics
 import subprocess
@@ -402,7 +401,6 @@ def sponsors():
     }
     return jsonify({
         "consoles": consoles,
-        "claude": {**(json.loads((HERE / "claude_usage.json").read_text()) if (HERE / "claude_usage.json").exists() else {}), "tokens": claude_usage.usage()},
         "openai": {"consoleUrl": consoles["openai"],
             "role": "Reasoning: luna for routine steps, terra at checkout and on warning signs, sol for diagnosis and the eval judge",
             "models": [{"model": m, "calls": len(cs), "inputTokens": sum((c.get("tokens") or {}).get("input", 0) for c in cs),

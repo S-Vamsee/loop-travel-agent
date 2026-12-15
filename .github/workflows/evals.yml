@@ -1,0 +1,106 @@
+name: tests and evals
+
+# Every change is graded, not just compiled. The unit tests say the parts behave; the dry
+# runs say the whole agent still books the right trip on thirty briefs, judged by an oracle
+# that was written separately. A change that passes the tests and loses money is a change
+# that must not merge, so both gates run here and both can fail the build.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write        # only to post the results table on a pull request
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Tests
+        run: python -m pytest -q
+
+      # No OPENAI_API_KEY in CI on purpose: the model brain is optional, it does not repeat
+      # run to run, and a gate that fails at random teaches a team to ignore it. The two
+      # deterministic brains are the ones that are allowed to block a merge.
+      - name: Evals — the twenty briefs used for tuning
+        run: |
+          python -m loop.eval.dryrun --set tuning \
+            --json dryrun-baseline.json --markdown tuning.md
+
+      - name: Evals — the ten held-out briefs, never used for tuning
+        run: |
+          python -m loop.eval.dryrun --set heldout \
+            --json dryrun-heldout.json --markdown heldout.md
+
+      # This one is SUPPOSED to lose money, so a non-zero exit is expected. What is not
+      # expected is for it to stop losing: if picking by the advertised price ever scores as
+      # well as reading the checkout page, either the test world has gone soft or the whole
+      # premise of this project is wrong. Either way, someone has to look.
+      - name: Evals — choosing by the advertised price, which must stay worse
+        run: |
+          python -m loop.eval.dryrun --set tuning --brain thrifty \
+            --json dryrun-thrifty.json --markdown thrifty.md || true
+          python tools/premise_check.py dryrun-baseline.json dryrun-thrifty.json
+
+      - name: Write the summary
+        if: always()
+        run: |
+          {
+            echo "## Loop — what this change does to the trips it books"
+            echo
+            cat tuning.md   2>/dev/null || echo "_the tuning briefs did not run_"
+            echo
+            cat heldout.md  2>/dev/null || echo "_the held-out briefs did not run_"
+            echo
+            echo "<details><summary>The baseline that must stay worse: choosing by advertised price</summary>"
+            echo
+            cat thrifty.md  2>/dev/null || echo "_did not run_"
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Say it on the pull request
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const read = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+            const body = [
+              '## Loop — evals for this change', '',
+              read('tuning.md'), read('heldout.md'),
+              '<details><summary>Choosing by advertised price, which must stay worse</summary>',
+              '', read('thrifty.md'), '</details>', '',
+              '_Judged by `loop/eval/oracle.py`, which imports nothing from the agent._',
+            ].join('\n');
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const mine = (await github.rest.issues.listComments({ owner, repo, issue_number }))
+              .data.find(c => c.user.type === 'Bot' && c.body.startsWith('## Loop — evals'));
+            if (mine) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+      - name: Keep the results, pass or fail
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: |
+            dryrun-*.json
+            *.md

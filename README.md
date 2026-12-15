@@ -10,7 +10,7 @@ It runs entirely on your own machine. There is no hosted demo and no public URL 
 ```
 git clone https://github.com/S-Vamsee/loop-travel-agent && cd loop-travel-agent
 pip install -r requirements.txt
-python -m pytest                     # 243 passed, 4 skipped
+python -m pytest                     # 246 passed, 4 skipped
 python -m loop.ui.server             # then open http://127.0.0.1:8900
 ```
 
@@ -65,6 +65,38 @@ python -m loop.eval.dryrun --brain thrifty  # cheapest four by advertised price
 python -m loop.eval.dryrun --brain model    # needs OPENAI_API_KEY; will not match exactly
 ```
 
+### Ten briefs it was never tuned against
+
+Those twenty briefs shaped this world, this oracle and this agent, so being right on them
+partly measures how well it was fitted to them. Ten more were written afterwards, from the
+owner's side only, and are never looked at while tuning anything:
+
+**[10 / 10](dryrun-heldout.json), $0.00 lost, 831 checkout pages, 23 seconds.**
+
+They include a cap no price was designed around, two cities never compared head to head, a
+per-city budget that rules out the city that would have won, a dollar under the cheapest trip
+that exists, and the best-rated stay under a cap that rules most of them out. The rule for that
+list: **when one fails, fix the agent, never the brief.** Moving a held-out brief into the
+tuning set destroys the only thing it was for.
+
+```
+python -m loop.eval.dryrun --set heldout
+```
+
+### Every change is graded, not just compiled
+
+[`.github/workflows/evals.yml`](.github/workflows/evals.yml) runs the tests, both brief sets
+and the advertised-price baseline on every push and pull request, and posts the table as a
+comment. A change that passes the tests and loses money is a change that must not merge, so
+the dry runs can fail the build on their own.
+
+CI also runs [`tools/premise_check.py`](tools/premise_check.py), which fails if picking by the
+advertised price ever scores as well as reading the checkout page. If this project's whole
+claim stops being true, the build says so before the README does.
+
+The model brain is deliberately **not** in CI: it needs a key, and a gate that fails at random
+teaches a team to ignore it. Only the two deterministic brains can block a merge.
+
 ## The test world
 
 Two fictional sites, **SkyHarbor** (flights) and **StayNest** (stays), served from `sites.py` with
@@ -106,7 +138,7 @@ loop/eval      the recorded world, the independent oracle, the scorer, the dry r
 loop/ui        the console on 127.0.0.1:8900
 ```
 
-3,560 lines of it, against 2,589 lines of tests. Both numbers come from
+3,617 lines of it, against 2,627 lines of tests. Both numbers come from
 `python tools/count_lines.py`, and a test fails the build if this line drifts away from them.
 
 **Everything a merchant could lie about crosses one typed boundary.** `search()` returns a `Listing`
@@ -248,4 +280,4 @@ and 3/3 held-out, and completed one live owner-approved booking of $666.88, veri
 sites' own ledgers.
 
 Everything above is the rebuild that followed: ports and adapters, one policy gate with a
-coverage meta-test, an independent oracle, and 243 tests.
+coverage meta-test, an independent oracle, and 246 tests.

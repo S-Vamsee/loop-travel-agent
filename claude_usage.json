@@ -1,3 +1,0 @@
-{"product": "Claude Code (Anthropic), Opus 5.5", "role": "Built the backend, agent, policy engine, test sites, eval harness, sandbox runner and this dashboard. NOT used at runtime: no Anthropic model runs inside the agent.",
- "plan": "Pro (flat subscription, not billed per token)", "five_hour_window_used_pct": 30, "weekly_used_pct": 4,
- "session_context_tokens": 961461, "measured_at": "2026-12-13 3:36 PM PT", "basis": "Claude Code usage card (measured)"}
